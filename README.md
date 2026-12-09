@@ -1,3 +1,5 @@
+<p align="center"><img src="custom_components/sinergy/brand/icon@2x.png" width="128" alt=""></p>
+
 # Sinergy / EBP customer portal for Home Assistant
 
 > **Non officiel.** Cette intégration n'est ni développée ni soutenue par Sinergy ou par l'éditeur du portail EBP. Elle lit les données de **ton propre compte**, comme le fait ton navigateur.
