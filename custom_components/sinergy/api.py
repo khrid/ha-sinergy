@@ -54,10 +54,16 @@ async def _read(resp: aiohttp.ClientResponse) -> bytes:
     length = resp.headers.get("Content-Length")
     if length and length.isdigit() and int(length) > MAX_RESPONSE_BYTES:
         raise SinergyError("Réponse du portail trop volumineuse")
-    body = await resp.content.read(MAX_RESPONSE_BYTES + 1)
-    if len(body) > MAX_RESPONSE_BYTES:
-        raise SinergyError("Réponse du portail trop volumineuse")
-    return body
+    # Lecture par morceaux jusqu'à la fin : sur le réseau, une réponse arrive en plusieurs
+    # paquets (un seul read() n'en renverrait que le début).
+    morceaux: list[bytes] = []
+    taille = 0
+    async for morceau in resp.content.iter_chunked(64 * 1024):
+        taille += len(morceau)
+        if taille > MAX_RESPONSE_BYTES:
+            raise SinergyError("Réponse du portail trop volumineuse")
+        morceaux.append(morceau)
+    return b"".join(morceaux)
 
 
 async def _read_json(resp: aiohttp.ClientResponse) -> Any:

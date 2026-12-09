@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 — 2026-12-09
+### Correction / Fixed
+- 0.4.0 : les réponses volumineuses du portail, reçues en plusieurs paquets, n'étaient lues qu'en partie (« Réponse du portail illisible »). Lecture complète par morceaux, test de régression ajouté. Large portal responses received in several packets were only partly read.
+
 ## 0.4.0 — 2026-12-09
 ### Fiabilité des données / Data reliability
 - Les 3 derniers jours sont réimportés à chaque mise à jour : les valeurs estimées puis corrigées par le portail sont reprises, les totaux recalculés. Last 3 days re-imported on each update to pick up portal corrections.

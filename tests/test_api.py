@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import date, datetime
+import json
 import re
 from unittest.mock import patch
 
@@ -17,6 +18,7 @@ from custom_components.sinergy.api import (
     SinergyAuthError,
     SinergyClient,
     SinergyError,
+    _read_json,
     parse_meterdata,
     require_https,
 )
@@ -452,3 +454,36 @@ async def test_reponse_de_jeton_incomplete(session, mocked) -> None:
     portal.login()
     with pytest.raises(SinergyError, match="jeton"):
         await client(session).async_test_login()
+
+
+class _ReseauLent:
+    """Réponse qui arrive en petits paquets, comme sur un vrai réseau."""
+
+    def __init__(self, body: bytes, paquet: int = 7) -> None:
+        self.headers: dict = {}
+        self.charset = "utf-8"
+        self._body = body
+        self._paquet = paquet
+
+        class _Content:
+            async def read(inner, n: int = -1) -> bytes:
+                return self._body[: self._paquet]  # un read() ne renvoie qu'un paquet
+
+            async def iter_chunked(inner, n: int):
+                for i in range(0, len(self._body), self._paquet):
+                    yield self._body[i : i + self._paquet]
+
+        self.content = _Content()
+
+
+async def test_reponse_recue_en_plusieurs_paquets() -> None:
+    """Régression 0.4.0 : seule la première partie d'une grosse réponse était lue."""
+    body = json.dumps(meterdata(quarter_hours(date(2026, 12, 7)))).encode()
+    resultat = await _read_json(_ReseauLent(body))
+    assert len(parse_meterdata(resultat)) == 96
+
+
+async def test_reponse_en_paquets_trop_volumineuse() -> None:
+    with patch("custom_components.sinergy.api.MAX_RESPONSE_BYTES", 20):
+        with pytest.raises(SinergyError, match="volumineuse"):
+            await _read_json(_ReseauLent(b"[" + b"1," * 50 + b"1]"))
