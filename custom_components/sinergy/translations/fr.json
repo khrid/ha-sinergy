@@ -29,7 +29,8 @@
     "error": {
       "invalid_auth": "Identifiant ou mot de passe refusé.",
       "cannot_connect": "Impossible de joindre le portail (adresse correcte ?).",
-      "no_meter": "Aucun point de mesure électrique trouvé sur ce compte."
+      "no_meter": "Aucun point de mesure électrique trouvé sur ce compte.",
+      "invalid_portal": "Adresse invalide : elle doit commencer par https://"
     },
     "abort": {
       "already_configured": "Ce point de mesure est déjà configuré.",
@@ -41,6 +42,10 @@
       "name": "Simulation (sans import)",
       "description": "Récupère une période sur le portail Sinergy et affiche les kWh par jour, sans rien importer dans les statistiques (31 jours au maximum).",
       "fields": {
+        "config_entry_id": {
+          "name": "Compteur",
+          "description": "Entrée Sinergy à utiliser (seulement s'il y a plusieurs compteurs)."
+        },
         "date_debut": {
           "name": "Date de début",
           "description": "Premier jour à récupérer."

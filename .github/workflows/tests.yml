@@ -1,0 +1,84 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install ruff bandit
+      - name: Ruff (style + règles de sécurité)
+        run: ruff check . && ruff format --check .
+      - name: Bandit
+        run: bandit -c pyproject.toml -r custom_components
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements_test.txt
+      - run: pip install -r requirements_test.txt pytest-cov
+      - name: Pytest
+        run: >-
+          pytest --cov --cov-report=term --cov-report=json
+          --junitxml=junit.xml
+      - name: Résumé pour les badges
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os, xml.etree.ElementTree as ET
+          suite = ET.parse("junit.xml").getroot()
+          suite = suite if suite.tag == "testsuite" else suite[0]
+          total = int(suite.get("tests"))
+          failed = int(suite.get("failures")) + int(suite.get("errors"))
+          passed = total - failed - int(suite.get("skipped"))
+          cov = round(json.load(open("coverage.json"))["totals"]["percent_covered"])
+          os.makedirs("badges", exist_ok=True)
+          json.dump({"schemaVersion": 1, "label": "tests",
+                     "message": f"{passed} passed" if not failed else f"{failed}/{total} failed",
+                     "color": "brightgreen" if not failed else "red"},
+                    open("badges/tests.json", "w"))
+          json.dump({"schemaVersion": 1, "label": "coverage", "message": f"{cov}%",
+                     "color": "brightgreen" if cov >= 90 else "yellow" if cov >= 75 else "red"},
+                    open("badges/coverage.json", "w"))
+          print(open("badges/tests.json").read(), open("badges/coverage.json").read())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: badges
+          path: badges/
+
+  badges:
+    needs: tests
+    if: always() && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: badges
+          path: badges
+      - name: Publier sur la branche « badges »
+        run: |
+          cd badges
+          git init -q -b badges
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -q -m "Badges ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" badges

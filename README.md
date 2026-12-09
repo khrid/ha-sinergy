@@ -2,6 +2,20 @@
 
 # Sinergy / EBP customer portal for Home Assistant
 
+<p align="center">
+  <a href="https://github.com/khrid/ha-sinergy/releases"><img alt="Release" src="https://img.shields.io/github/v/release/khrid/ha-sinergy?sort=semver"></a>
+  <a href="https://hacs.xyz"><img alt="HACS / Marketplace" src="https://img.shields.io/badge/Marketplace-custom-41BDF5"></a>
+  <img alt="Home Assistant" src="https://img.shields.io/badge/Home%20Assistant-2025.4%2B-41BDF5?logo=homeassistant&logoColor=white">
+  <a href="LICENSE"><img alt="License MIT" src="https://img.shields.io/github/license/khrid/ha-sinergy"></a>
+  <br>
+  <a href="https://github.com/khrid/ha-sinergy/actions/workflows/tests.yml"><img alt="Tests" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/khrid/ha-sinergy/badges/tests.json"></a>
+  <a href="https://github.com/khrid/ha-sinergy/actions/workflows/tests.yml"><img alt="Coverage" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/khrid/ha-sinergy/badges/coverage.json"></a>
+  <a href="https://github.com/khrid/ha-sinergy/actions/workflows/validate.yml"><img alt="hassfest + HACS" src="https://github.com/khrid/ha-sinergy/actions/workflows/validate.yml/badge.svg"></a>
+  <a href="https://github.com/khrid/ha-sinergy/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/khrid/ha-sinergy/actions/workflows/codeql.yml/badge.svg"></a>
+  <a href="docs/security-audit.md"><img alt="Security review" src="https://img.shields.io/badge/security%20review-2026--12-success?logo=shieldsdotio"></a>
+  <img alt="Ruff" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json">
+</p>
+
 > **Non officiel.** Cette intégration n'est ni développée ni soutenue par Sinergy ou par l'éditeur du portail EBP. Elle lit les données de **ton propre compte**, comme le fait ton navigateur.
 >
 > **Unofficial.** Not affiliated with or endorsed by Sinergy or the EBP portal vendor. It reads data from **your own account**, the same way your browser does.
@@ -17,10 +31,12 @@ Importe dans Home Assistant la consommation électrique **au quart d'heure** pub
 ### Ce que ça fait
 - **Connexion** avec ton e-mail et ton mot de passe du portail (pas de double authentification).
 - **Détection automatique** du numéro client et des points de mesure. S'il y en a plusieurs, tu choisis dans une liste.
-- **Historique :** importe jusqu'à 365 jours (réglable) dans une statistique externe `sinergy:consommation` (kWh, par heure), utilisable dans le **tableau Énergie** et les cartes de statistiques.
+- **Historique :** importe jusqu'à 365 jours (réglable) dans une statistique externe (kWh, par heure), utilisable dans le **tableau Énergie** et les cartes de statistiques.
 - **Mise à jour toutes les 6 heures**, en ajoutant uniquement les nouvelles heures.
 - **Deux capteurs :** consommation de la dernière journée complète, date de la dernière donnée importée.
-- **Action `sinergy.simulation` (dry run) :** récupère une période (31 jours au maximum) et affiche les kWh par jour **sans rien importer**.
+- **Action `sinergy.simulation` (dry run) :** récupère une période (31 jours au maximum) et affiche les kWh par jour **sans rien importer** (réservée aux administrateurs).
+- **Plusieurs compteurs :** ajoute l'intégration une fois par compteur ; chacun a sa propre statistique `sinergy:<point de mesure>`.
+- **Diagnostics** téléchargeables, données personnelles masquées.
 
 ### À savoir
 - **Les données ne sont pas en direct.** Le portail publie la journée en général le lendemain. Pour du temps réel, utilise un lecteur sur l'interface client du compteur (par ex. whatwatt Go) ; cette intégration sert alors de référence officielle et d'historique.
@@ -28,7 +44,7 @@ Importe dans Home Assistant la consommation électrique **au quart d'heure** pub
 - Les heures sont importées une seule fois. Pour réimporter une période, supprime la statistique (Outils de développement > Statistiques) puis recharge l'intégration.
 
 ### Installation
-1. HACS > menu ⋮ > **Dépôts personnalisés** > ajoute `https://github.com/khrid/ha-sinergy`, catégorie **Intégration**.
+1. **Paramètres > Marketplace** (ou HACS avant 2026.11) > menu ⋮ > **Dépôts personnalisés** > ajoute `https://github.com/khrid/ha-sinergy`, catégorie **Intégration**.
 2. Installe **Sinergy / EBP customer portal**, puis redémarre Home Assistant.
 3. **Paramètres > Appareils et services > Ajouter une intégration > Sinergy**.
 4. Saisis ton e-mail et ton mot de passe. Pour un autre fournisseur EBP, remplace l'adresse du portail.
@@ -41,7 +57,7 @@ logger:
   logs:
     custom_components.sinergy: debug
 ```
-Lance ensuite `sinergy.simulation` sur un jour et joins le résultat à ton ticket. **Ne publie jamais** de fichier HAR, de jeton ni de mot de passe.
+Lance ensuite `sinergy.simulation` sur un jour et joins à ton ticket son résultat et les **diagnostics** (page de l'intégration > ⋮ > Télécharger les diagnostics). **Ne publie jamais** de fichier HAR, de jeton ni de mot de passe.
 
 ---
 
@@ -52,10 +68,12 @@ Imports **15-minute** electricity consumption from the Sinergy (Martigny, Switze
 ### Features
 - **Sign-in** with your portal e-mail and password (no two-factor authentication).
 - **Automatic discovery** of the customer number and metering points; pick one from a list if there are several.
-- **History:** imports up to 365 days (configurable) into an external statistic `sinergy:consommation` (kWh, hourly), usable in the **Energy dashboard** and statistics cards.
+- **History:** imports up to 365 days (configurable) into an external statistic (kWh, hourly), usable in the **Energy dashboard** and statistics cards.
 - **Updates every 6 hours**, adding new hours only.
 - **Two sensors:** last full day's consumption, timestamp of the latest imported data.
-- **`sinergy.simulation` action (dry run):** fetches a period (31 days max) and returns kWh per day **without importing anything**.
+- **`sinergy.simulation` action (dry run):** fetches a period (31 days max) and returns kWh per day **without importing anything** (admins only).
+- **Several meters:** add the integration once per meter; each gets its own `sinergy:<metering point>` statistic.
+- Downloadable **diagnostics** with personal data redacted.
 
 ### Good to know
 - **Data is not real-time.** The portal usually publishes a day on the next day. For live data use a reader on the meter's customer interface; this integration then serves as the official reference and history.
@@ -63,13 +81,28 @@ Imports **15-minute** electricity consumption from the Sinergy (Martigny, Switze
 - Hours are imported once. To re-import a period, delete the statistic (Developer tools > Statistics) and reload the integration.
 
 ### Installation
-1. HACS > ⋮ menu > **Custom repositories** > add `https://github.com/khrid/ha-sinergy`, category **Integration**.
+1. **Settings > Marketplace** (or HACS before 2026.11) > ⋮ menu > **Custom repositories** > add `https://github.com/khrid/ha-sinergy`, category **Integration**.
 2. Install **Sinergy / EBP customer portal** and restart Home Assistant.
 3. **Settings > Devices & services > Add integration > Sinergy**.
 4. Enter your e-mail and password. For another EBP utility, change the portal address.
 
 ### Troubleshooting
-Enable debug logging (see the YAML above), run `sinergy.simulation` for one day and attach the result to your issue. **Never post** HAR files, tokens or passwords.
+Enable debug logging (see the YAML above), run `sinergy.simulation` for one day and attach its result and the **diagnostics** (integration page > ⋮ > Download diagnostics) to your issue. **Never post** HAR files, tokens or passwords.
 
-## License
+## Qualité et sécurité / Quality and security
+
+- **Tests automatisés** à chaque modification : connexion (PKCE, contrôle `state`), refus des adresses non HTTPS et des formulaires hébergés ailleurs, lecture des séries kW / kWh / index cumulé, formulaire de configuration, import sans doublon, simulation, diagnostics masqués. Automated tests run on every change.
+- **Analyse statique :** Ruff (dont règles de sécurité), Bandit, CodeQL. **Static analysis:** Ruff (incl. security rules), Bandit, CodeQL.
+- **Revue de sécurité** documentée : [docs/security-audit.md](docs/security-audit.md). Signalement de vulnérabilités : [SECURITY.md](SECURITY.md).
+- Aucune dépendance Python externe. No third-party Python dependencies.
+
+### Développement / Development
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements_test.txt pytest-cov ruff
+pytest --cov
+ruff check . && ruff format --check .
+```
+
+## Licence / License
 MIT

@@ -29,7 +29,8 @@
     "error": {
       "invalid_auth": "Invalid username or password.",
       "cannot_connect": "Cannot reach the portal (correct address?).",
-      "no_meter": "No electricity metering point found on this account."
+      "no_meter": "No electricity metering point found on this account.",
+      "invalid_portal": "Invalid address: it must start with https://"
     },
     "abort": {
       "already_configured": "This metering point is already configured.",
@@ -41,6 +42,10 @@
       "name": "Dry run (no import)",
       "description": "Fetches a period from the portal and shows kWh per day without importing anything into the statistics (31 days max).",
       "fields": {
+        "config_entry_id": {
+          "name": "Meter",
+          "description": "Sinergy entry to use (only needed with several meters)."
+        },
         "date_debut": {
           "name": "Start date",
           "description": "First day to fetch."

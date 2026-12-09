@@ -7,18 +7,18 @@ from collections.abc import Mapping
 from typing import Any
 
 import aiohttp
-import voluptuous as vol
-
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.helpers import selector
+import voluptuous as vol
 
-from .api import MeteringPoint, SinergyAuthError, SinergyClient, SinergyError
+from .api import MeteringPoint, SinergyAuthError, SinergyClient, SinergyError, require_https
 from .const import (
     CONF_HISTORY_DAYS,
     CONF_METERING_POINT,
     CONF_PORTAL,
     CONF_ROLE,
+    CONF_STATISTIC_ID,
     CONF_SUBJECT_ID,
     DEFAULT_HISTORY_DAYS,
     DEFAULT_PORTAL,
@@ -69,6 +69,7 @@ class SinergyConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_METERING_POINT: point.metering_point,
                 CONF_SUBJECT_ID: point.subject_id,
                 CONF_ROLE: point.role,
+                CONF_STATISTIC_ID: f"{DOMAIN}:{point.metering_point.lower()}",
             },
         )
 
@@ -76,9 +77,17 @@ class SinergyConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             user_input[CONF_PORTAL] = user_input[CONF_PORTAL].strip().rstrip("/")
-            error = await self._run(
-                user_input[CONF_PORTAL], user_input[CONF_USERNAME], user_input[CONF_PASSWORD], True
-            )
+            try:
+                require_https(user_input[CONF_PORTAL])
+            except SinergyError:
+                error: str | None = "invalid_portal"
+            else:
+                error = await self._run(
+                    user_input[CONF_PORTAL],
+                    user_input[CONF_USERNAME],
+                    user_input[CONF_PASSWORD],
+                    True,
+                )
             if not error:
                 self._input = user_input
                 if len(self._points) == 1:

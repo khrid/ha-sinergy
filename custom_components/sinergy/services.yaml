@@ -1,5 +1,10 @@
 simulation:
   fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: sinergy
     date_debut:
       required: true
       selector:

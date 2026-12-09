@@ -2,3 +2,7 @@ __pycache__/
 *.pyc
 *.har
 .DS_Store
+.coverage
+coverage.json
+junit.xml
+.venv/

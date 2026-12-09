@@ -16,9 +16,14 @@ CONF_METERING_POINT = "metering_point"
 CONF_SUBJECT_ID = "subject_id"
 CONF_ROLE = "role"
 CONF_HISTORY_DAYS = "history_days"
+CONF_STATISTIC_ID = "statistic_id"
+# Identifiant historique (première version) : conservé pour les installations existantes.
+LEGACY_STATISTIC_ID = f"{DOMAIN}:consommation"
 DEFAULT_HISTORY_DAYS = 365
 DEFAULT_ROLE = "1"
 
 # Taille des tranches de téléchargement (jours) et pause entre deux appels
 CHUNK_DAYS = 14
+# Délai maximal d'une requête vers le portail (secondes)
+REQUEST_TIMEOUT = 60
 PAUSE_SECONDS = 2

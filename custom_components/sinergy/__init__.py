@@ -11,7 +11,6 @@ from datetime import date, datetime, timedelta
 import logging
 
 import aiohttp
-
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.models import StatisticData, StatisticMetaData
 from homeassistant.components.recorder.statistics import (
@@ -21,12 +20,16 @@ from homeassistant.components.recorder.statistics import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform, UnitOfEnergy
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
-from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    HomeAssistantError,
+    ServiceValidationError,
+    Unauthorized,
+)
 from homeassistant.helpers import config_validation as cv
-import voluptuous as vol
-from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
+import voluptuous as vol
 
 from .api import SinergyAuthError, SinergyClient, SinergyError
 from .const import (
@@ -35,17 +38,18 @@ from .const import (
     CONF_METERING_POINT,
     CONF_PORTAL,
     CONF_ROLE,
+    CONF_STATISTIC_ID,
     CONF_SUBJECT_ID,
     DEFAULT_HISTORY_DAYS,
     DEFAULT_PORTAL,
     DEFAULT_ROLE,
     DOMAIN,
+    LEGACY_STATISTIC_ID,
     PAUSE_SECONDS,
 )
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [Platform.SENSOR]
-STAT_ID = f"{DOMAIN}:consommation"
 
 
 @dataclass
@@ -59,12 +63,17 @@ class SinergyData:
     jours: dict[date, float] = field(default_factory=dict)
 
 
-def _metadata() -> StatisticMetaData:
+def statistic_id_for(entry: ConfigEntry) -> str:
+    """Statistique de l'entrée (l'ancienne, unique, pour les installations d'avant 0.3)."""
+    return entry.data.get(CONF_STATISTIC_ID, LEGACY_STATISTIC_ID)
+
+
+def _metadata(statistic_id: str, name: str) -> StatisticMetaData:
     meta: dict = {
         "has_sum": True,
-        "name": "Sinergy consommation (officielle)",
+        "name": name,
         "source": DOMAIN,
-        "statistic_id": STAT_ID,
+        "statistic_id": statistic_id,
         "unit_of_measurement": UnitOfEnergy.KILO_WATT_HOUR,
         "unit_class": "energy",
     }
@@ -93,15 +102,17 @@ class SinergyCoordinator(DataUpdateCoordinator[SinergyData]):
         self.subject_id: str = str(entry.data[CONF_SUBJECT_ID])
         self.role: str = str(entry.data.get(CONF_ROLE, DEFAULT_ROLE))
         self.history_days: int = int(entry.data.get(CONF_HISTORY_DAYS, DEFAULT_HISTORY_DAYS))
+        self.statistic_id: str = statistic_id_for(entry)
+        self.statistic_name = f"{entry.title} consommation (officielle)"
 
     async def _async_update_data(self) -> SinergyData:
         last = await get_instance(self.hass).async_add_executor_job(
-            get_last_statistics, self.hass, 1, STAT_ID, True, {"sum"}
+            get_last_statistics, self.hass, 1, self.statistic_id, True, {"sum"}
         )
         today = dt_util.now().date()
         hier = today - timedelta(days=1)
-        if last.get(STAT_ID):
-            row = last[STAT_ID][0]
+        if last.get(self.statistic_id):
+            row = last[self.statistic_id][0]
             last_start = dt_util.utc_from_timestamp(row["start"])
             running_sum = float(row["sum"] or 0)
             debut = dt_util.as_local(last_start + timedelta(hours=1)).date()
@@ -124,7 +135,7 @@ class SinergyCoordinator(DataUpdateCoordinator[SinergyData]):
                 )
             except SinergyAuthError as err:
                 raise ConfigEntryAuthFailed(str(err)) from err
-            except (SinergyError, aiohttp.ClientError, asyncio.TimeoutError) as err:
+            except (TimeoutError, SinergyError, aiohttp.ClientError) as err:
                 raise UpdateFailed(f"Portail Sinergy : {err}") from err
 
             # Quart d'heure horodaté en fin d'intervalle : 00:15 = 00:00-00:15.
@@ -146,7 +157,9 @@ class SinergyCoordinator(DataUpdateCoordinator[SinergyData]):
                 j = dt_util.as_local(heure).date()
                 data.jours[j] = round(data.jours.get(j, 0) + kwh, 3)
             if stats:
-                async_add_external_statistics(self.hass, _metadata(), stats)
+                async_add_external_statistics(
+                    self.hass, _metadata(self.statistic_id, self.statistic_name), stats
+                )
                 last_start = stats[-1]["start"]
                 data.derniere_heure_importee = last_start
                 data.heures_importees += len(stats)
@@ -168,6 +181,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 SERVICE_SIMULATION = "simulation"
 SIMULATION_SCHEMA = vol.Schema(
     {
+        vol.Optional("config_entry_id"): cv.string,
         vol.Required("date_debut"): cv.date,
         vol.Optional("date_fin"): cv.date,
     }
@@ -179,9 +193,18 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
     async def simulation(call: ServiceCall) -> ServiceResponse:
         """Récupère une période sur le portail et renvoie le résultat SANS rien importer."""
+        # Données de consommation : réservé aux administrateurs.
+        if call.context.user_id:
+            user = await hass.auth.async_get_user(call.context.user_id)
+            if user is None or not user.is_admin:
+                raise Unauthorized(context=call.context)
         entries = hass.config_entries.async_loaded_entries(DOMAIN)
+        if entry_id := call.data.get("config_entry_id"):
+            entries = [e for e in entries if e.entry_id == entry_id]
         if not entries:
             raise ServiceValidationError("Intégration Sinergy non chargée")
+        if len(entries) > 1:
+            raise ServiceValidationError("Plusieurs compteurs : précise config_entry_id")
         coordinator: SinergyCoordinator = entries[0].runtime_data
         debut: date = call.data["date_debut"]
         fin: date = call.data.get("date_fin", debut)
@@ -191,7 +214,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             points = await coordinator.client.async_get_quarter_hours(
                 coordinator.metering_point, coordinator.subject_id, debut, fin, coordinator.role
             )
-        except (SinergyAuthError, SinergyError, aiohttp.ClientError, asyncio.TimeoutError) as err:
+        except (TimeoutError, SinergyAuthError, SinergyError, aiohttp.ClientError) as err:
             raise HomeAssistantError(f"Portail Sinergy : {err}") from err
         jours: dict[str, float] = defaultdict(float)
         heures: set[datetime] = set()
@@ -222,7 +245,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Configure l'intégration à partir de l'entrée de configuration."""
-    session = async_create_clientsession(hass, cookie_jar=aiohttp.CookieJar())
+    # Session propre à l'entrée (cookies de connexion isolés), fermée au déchargement.
+    session = aiohttp.ClientSession(cookie_jar=aiohttp.CookieJar())
+    entry.async_on_unload(session.close)
     client = SinergyClient(
         session,
         entry.data[CONF_USERNAME],
