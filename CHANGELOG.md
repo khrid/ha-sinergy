@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 — 2026-12-09
+### Correction du prix / Price fix
+- Le prix du kWh inclut maintenant les éléments Swissgrid facturés par kWh (services système, réserve d'électricité, coûts solidaires), retrouvés dans les données ElCom. Contrôle avec la fiche Sinergy 2026 : 22,23 ct hors TVA (0,73 ct manquaient), 24,03 ct TTC. kWh price now includes Swissgrid per-kWh items.
+### Ajouts / Added
+- Option : inclure les abonnements (réseau, comptage), répartis sur chaque heure.
+- Attributs du capteur de prix : éléments Swissgrid, abonnements inclus ou non.
+
 ## 0.5.0 — 2026-12-09
 ### Ajouts / Added
 - Coût d'après les **tarifs officiels de l'ElCom** (données publiques) : options (gestionnaire, commune, profil H1–H8, TVA), statistique de coût en CHF par heure avec le prix de chaque année, capteurs « Prix du kWh » et « Coût dernière journée », coût dans la simulation. Cost from official ElCom tariffs.

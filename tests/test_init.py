@@ -299,7 +299,7 @@ async def test_erreur_reseau_sans_adresse_dans_les_journaux(
 
 
 TARIFS = {
-    2026: TarifAnnuel(2026, 11.5, 6.9, 2.3, 0.8, 72.0, 81.6),  # 21,5 ct hors TVA
+    2026: TarifAnnuel(2026, 11.5, 6.9, 2.3, 0.8, 72.0, 81.6),  # 21,5 ct hors TVA (sans Swissgrid)
     2027: TarifAnnuel(2027, 11.4, 5.2, 2.3, 0.8, 72.0, 74.4),
 }
 GET_TARIFS = "custom_components.sinergy.async_get_tarifs"
@@ -392,3 +392,20 @@ async def test_sans_option_cout_pas_de_capteur_de_prix(
 ) -> None:
     await setup(hass, mock_entry, fake_portal())
     assert hass.states.get("sensor.sinergy_prix_du_kwh") is None
+
+
+async def test_cout_avec_abonnements(hass: HomeAssistant, entry_cout: MockConfigEntry) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=METERING_POINT,
+        data=dict(entry_cout.data),
+        options={**entry_cout.options, "abonnements": True},
+    )
+    with patch(GET_TARIFS, AsyncMock(return_value=TARIFS)):
+        await setup(hass, entry, fake_portal(0.1))
+    await async_wait_recording_done(hass)
+    cout_id = cost_statistic_id(f"{DOMAIN}:{METERING_POINT.lower()}")
+    days = await hass.async_add_executor_job(daily, hass, cout_id)
+    # 2,064 CHF d'énergie + 153,60 CHF / 365 jours d'abonnements
+    attendu = round(2.064 + 153.6 / 365, 3)
+    assert [round(d["change"], 3) for d in days] == [attendu] * 3

@@ -10,6 +10,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.sinergy.const import (
+    OPT_ABONNEMENTS,
     OPT_CATEGORIE,
     OPT_COMMUNE,
     OPT_COMMUNE_NOM,
@@ -46,7 +47,14 @@ async def _init(hass: HomeAssistant, entry: MockConfigEntry):
 
 
 def saisie(**kw) -> dict:
-    return {OPT_COUT: True, OPT_RECHERCHE: "sinergy", OPT_CATEGORIE: "H2", OPT_TVA: True, **kw}
+    return {
+        OPT_COUT: True,
+        OPT_RECHERCHE: "sinergy",
+        OPT_CATEGORIE: "H2",
+        OPT_TVA: True,
+        OPT_ABONNEMENTS: False,
+        **kw,
+    }
 
 
 async def test_proposition_par_defaut(hass, mock_entry, elcom) -> None:
@@ -80,6 +88,7 @@ async def test_un_gestionnaire_puis_commune(hass, mock_entry, elcom) -> None:
         OPT_RECHERCHE: "sinergy",
         OPT_CATEGORIE: "H2",
         OPT_TVA: True,
+        OPT_ABONNEMENTS: False,
         OPT_OPERATEUR: 798,
         OPT_OPERATEUR_NOM: "Sinergy Infrastructure SA",
         OPT_COMMUNE: 6136,

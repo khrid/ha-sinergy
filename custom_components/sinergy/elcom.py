@@ -35,6 +35,18 @@ CATEGORIES = {
     "H8": "7 500 kWh/an : grand appartement très électrifié",
 }
 
+# Consommation annuelle type de chaque profil (kWh), pour isoler les frais fixes.
+CATEGORIE_KWH = {
+    "H1": 1600,
+    "H2": 2500,
+    "H3": 4500,
+    "H4": 4500,
+    "H5": 7500,
+    "H6": 25000,
+    "H7": 13000,
+    "H8": 7500,
+}
+
 # Taux normal de TVA suisse (%), par année.
 _TVA = [(2024, 8.1), (2018, 7.7), (2011, 8.0), (0, 7.6)]
 
@@ -54,23 +66,36 @@ class TarifAnnuel:
 
     annee: int
     energie: float
-    reseau: float
+    reseau: float  # tarif d'utilisation du réseau (par kWh)
     redevance: float  # supplément réseau (énergies renouvelables, art. 35 LEne)
-    taxes: float  # redevances et prestations aux collectivités
-    fixe_chf_an: float
-    comptage_chf_an: float | None
+    taxes: float  # redevances et prestations aux collectivités (commune)
+    fixe_chf_an: float  # abonnement réseau
+    comptage_chf_an: float | None  # abonnement de mesure (facturé à part depuis 2026)
+    # Services système, réserve d'électricité et coûts solidaires de Swissgrid : inclus
+    # par l'ElCom dans l'utilisation du réseau, mais facturés par kWh.
+    swissgrid: float = 0.0
 
     @property
     def variable(self) -> float:
         """Prix variable par kWh (Rp, hors TVA) : ce que coûte un kWh de plus."""
-        return round(self.energie + self.reseau + self.redevance + self.taxes, 4)
+        return round(self.energie + self.reseau + self.swissgrid + self.redevance + self.taxes, 4)
+
+    @property
+    def abonnements_chf_an(self) -> float:
+        """Frais fixes annuels hors TVA (abonnement réseau et comptage)."""
+        return round(self.fixe_chf_an + (self.comptage_chf_an or 0.0), 2)
+
+    def _avec_tva(self, montant: float, tva: bool) -> float:
+        return montant * (1 + taux_tva(self.annee) / 100) if tva else montant
 
     def prix_chf_kwh(self, tva: bool) -> float:
         """Prix variable en CHF/kWh, TVA comprise ou non."""
-        prix = self.variable / 100
-        if tva:
-            prix *= 1 + taux_tva(self.annee) / 100
-        return round(prix, 5)
+        return round(self._avec_tva(self.variable / 100, tva), 5)
+
+    def abonnements_chf_heure(self, tva: bool) -> float:
+        """Frais fixes annuels répartis sur chaque heure de l'année (CHF)."""
+        heures = (date(self.annee + 1, 1, 1) - date(self.annee, 1, 1)).days * 24
+        return self._avec_tva(self.abonnements_chf_an, tva) / heures
 
 
 async def _query(session: aiohttp.ClientSession, sparql: str) -> list[dict[str, Any]]:
@@ -165,7 +190,7 @@ async def async_get_tarifs(
     lignes = await _query(
         session,
         f"""PREFIX d: <{BASE}/dimension/>
-SELECT ?period ?energy ?grid ?ew ?gw ?aid ?charge ?fix ?meter WHERE {{ GRAPH <{GRAPH}> {{
+SELECT ?period ?energy ?grid ?ew ?gw ?aid ?charge ?fix ?efix ?meter WHERE {{ GRAPH <{GRAPH}> {{
   ?obs d:operator <{BASE}/operator/{int(operateur)}> ;
        d:category <{BASE}/category/{categorie}> ;
        d:product <{BASE}/product/standard> ; {filtre_commune}
@@ -174,6 +199,7 @@ SELECT ?period ?energy ?grid ?ew ?gw ?aid ?charge ?fix ?meter WHERE {{ GRAPH <{G
   OPTIONAL {{ ?obs d:energyworkingprice ?ew }}
   OPTIONAL {{ ?obs d:gridworkingprice ?gw }}
   OPTIONAL {{ ?obs d:annualmeteringcost ?meter }}
+  OPTIONAL {{ ?obs d:energyfixcost ?efix }}
 }} }}""",
     )
 
@@ -197,6 +223,14 @@ SELECT ?period ?energy ?grid ?ew ?gw ?aid ?charge ?fix ?meter WHERE {{ GRAPH <{G
         redevance, taxes = nombre(ligne, "aid"), nombre(ligne, "charge")
         if None in (energie, reseau, redevance, taxes):
             continue
+        fixe = nombre(ligne, "fix") or 0.0
+        # Prix moyen du réseau de l'ElCom = tarif par kWh + abonnement réparti sur la
+        # consommation type + éléments Swissgrid par kWh. On retrouve ces derniers :
+        swissgrid = 0.0
+        reseau_moyen, reseau_travail = nombre(ligne, "grid"), nombre(ligne, "gw")
+        if reseau_moyen is not None and reseau_travail is not None:
+            reste = reseau_moyen - reseau_travail - fixe * 100 / CATEGORIE_KWH[categorie]
+            swissgrid = round(reste, 3) if 0 < reste < 5 else 0.0
         par_annee.setdefault(annee, []).append(
             TarifAnnuel(
                 annee=annee,
@@ -204,8 +238,9 @@ SELECT ?period ?energy ?grid ?ew ?gw ?aid ?charge ?fix ?meter WHERE {{ GRAPH <{G
                 reseau=reseau,  # type: ignore[arg-type]
                 redevance=redevance,  # type: ignore[arg-type]
                 taxes=taxes,  # type: ignore[arg-type]
-                fixe_chf_an=nombre(ligne, "fix") or 0.0,
+                fixe_chf_an=fixe,
                 comptage_chf_an=nombre(ligne, "meter"),
+                swissgrid=swissgrid,
             )
         )
     tarifs: dict[int, TarifAnnuel] = {}

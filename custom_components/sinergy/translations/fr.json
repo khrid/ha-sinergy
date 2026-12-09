@@ -61,12 +61,13 @@
     "step": {
       "init": {
         "title": "Coût de l'électricité",
-        "description": "Calcule le coût de la consommation d'après les tarifs officiels publiés par l'ElCom (données publiques de la Confédération, aucun identifiant envoyé). Prix variable du kWh : énergie, réseau, supplément réseau et taxes ; les frais fixes annuels ne sont pas inclus.",
+        "description": "Calcule le coût de la consommation d'après les tarifs officiels publiés par l'ElCom (données publiques de la Confédération, aucun identifiant envoyé). Prix du kWh : énergie, réseau, éléments Swissgrid (services système, réserve d'électricité, coûts solidaires), supplément réseau et taxes communales. Les abonnements annuels peuvent être ajoutés, répartis sur chaque heure.",
         "data": {
           "cout": "Calculer le coût",
           "recherche": "Gestionnaire de réseau (nom ou partie du nom)",
           "categorie": "Profil de consommation (ElCom)",
-          "tva": "TVA comprise"
+          "tva": "TVA comprise",
+          "abonnements": "Inclure les abonnements (réseau, comptage), répartis sur chaque heure"
         }
       },
       "operateur": {

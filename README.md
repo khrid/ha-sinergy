@@ -55,9 +55,11 @@ Installation manuelle : copie `custom_components/sinergy` dans le dossier `custo
 ### Coût de l'électricité (tarifs ElCom)
 Page de l'intégration > **Configurer** : coche « Calculer le coût », indique ton gestionnaire de réseau (il figure sur ta facture), ta commune (les taxes communales varient) et ton profil de consommation ElCom (H1 à H8).
 
-- Prix retenu : **prix variable du kWh** = énergie + utilisation du réseau + supplément réseau + taxes, pour l'année de chaque heure. Les **frais fixes annuels** (abonnement, comptage) ne sont pas inclus ; ils figurent en attributs du capteur de prix.
+- Prix retenu : **prix du kWh** = énergie + utilisation du réseau + éléments Swissgrid (services système, réserve d'électricité, coûts solidaires) + supplément réseau (art. 35 LEne) + taxes communales, pour l'année de chaque heure, **TVA comprise** si l'option est cochée (taux de l'année : 8,1 % depuis 2024).
+- **Abonnements** (réseau et comptage, en CHF par mois) : option pour les répartir sur chaque heure, afin que le coût du mois corresponde à la facture.
+- Contrôlé avec la fiche tarifaire officielle Sinergy 2026 : 22,23 ct/kWh hors TVA, soit 24,03 ct TTC.
 - Source : [ElCom](https://www.elcom.admin.ch/), données publiques de la Confédération (LINDAS). Aucun identifiant n'est envoyé ; seuls le numéro du gestionnaire, la commune et le profil figurent dans la requête.
-- Limites : tarifs « standard » à prix unique ; les tarifs heures pleines / heures creuses ne sont pas encore distingués.
+- Limites : tarifs « standard » à prix unique. Pour les années à double tarif (heures pleines / creuses, par exemple Sinergy jusqu'en 2025), le prix est la moyenne pondérée publiée par l'ElCom pour le profil choisi.
 
 ### Dépannage
 ```yaml

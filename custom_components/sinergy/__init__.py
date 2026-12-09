@@ -47,6 +47,7 @@ from .const import (
     DEFAULT_ROLE,
     DOMAIN,
     LEGACY_STATISTIC_ID,
+    OPT_ABONNEMENTS,
     OPT_CATEGORIE,
     OPT_COMMUNE,
     OPT_COUT,
@@ -128,6 +129,7 @@ class SinergyCoordinator(DataUpdateCoordinator[SinergyData]):
         self.commune: int | None = options.get(OPT_COMMUNE)
         self.categorie: str = options.get(OPT_CATEGORIE, "H2")
         self.tva: bool = bool(options.get(OPT_TVA, True))
+        self.abonnements: bool = bool(options.get(OPT_ABONNEMENTS, False))
         self.tarifs: dict[int, TarifAnnuel] = {}
         self._tarifs_lus: datetime | None = None
         # Au chargement, le coût est recalculé sur tout l'historique (tarifs ou options
@@ -208,10 +210,13 @@ class SinergyCoordinator(DataUpdateCoordinator[SinergyData]):
         for heure in sorted(consommation):
             if depuis and heure < depuis:
                 continue
-            prix = self.prix_chf_kwh(dt_util.as_local(heure).date())
-            if prix is None:
+            tarif = self.tarifs.get(dt_util.as_local(heure).year)
+            if tarif is None:
                 continue  # année sans tarif publié
-            chf = round(consommation[heure] * prix, 5)
+            chf = consommation[heure] * tarif.prix_chf_kwh(self.tva)
+            if self.abonnements:
+                chf += tarif.abonnements_chf_heure(self.tva)
+            chf = round(chf, 5)
             somme = round(somme + chf, 5)
             stats.append({"start": heure, "state": chf, "sum": somme})
         cout_id = cost_statistic_id(self.statistic_id)

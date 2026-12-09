@@ -26,6 +26,7 @@ from .const import (
     DEFAULT_HISTORY_DAYS,
     DEFAULT_PORTAL,
     DOMAIN,
+    OPT_ABONNEMENTS,
     OPT_CATEGORIE,
     OPT_COMMUNE,
     OPT_COMMUNE_NOM,
@@ -225,6 +226,7 @@ class SinergyOptionsFlow(OptionsFlow):
                     )
                 ),
                 vol.Required(OPT_TVA, default=actuelles.get(OPT_TVA, True)): bool,
+                vol.Required(OPT_ABONNEMENTS, default=actuelles.get(OPT_ABONNEMENTS, False)): bool,
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

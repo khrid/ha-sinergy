@@ -41,6 +41,7 @@ OPT_COMMUNE = "commune"
 OPT_COMMUNE_NOM = "commune_nom"
 OPT_CATEGORIE = "categorie"
 OPT_TVA = "tva"
+OPT_ABONNEMENTS = "abonnements"
 DEFAULT_CATEGORIE = "H2"
 # Tarifs ElCom relus au plus une fois par jour
 TARIFS_MAX_AGE_HOURS = 24

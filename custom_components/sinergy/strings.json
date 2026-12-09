@@ -61,12 +61,13 @@
     "step": {
       "init": {
         "title": "Electricity cost",
-        "description": "Computes the cost of consumption from the official tariffs published by ElCom (Swiss federal open data, no credentials sent). Variable price per kWh: energy, grid, grid surcharge and levies; annual fixed charges are not included.",
+        "description": "Computes the cost of consumption from the official tariffs published by ElCom (Swiss federal open data, no credentials sent). kWh price: energy, grid, Swissgrid items (system services, electricity reserve, solidarity costs), grid surcharge and municipal levies. Annual subscriptions can be added, spread over every hour.",
         "data": {
           "cout": "Compute cost",
           "recherche": "Grid operator (name or part of it)",
           "categorie": "Consumption profile (ElCom)",
-          "tva": "VAT included"
+          "tva": "VAT included",
+          "abonnements": "Include subscriptions (grid, metering), spread over every hour"
         }
       },
       "operateur": {
