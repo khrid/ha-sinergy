@@ -1,0 +1,20 @@
+{
+  "domain": "sinergy",
+  "name": "Sinergy / EBP customer portal",
+  "codeowners": [
+    "@khrid"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "recorder"
+  ],
+  "documentation": "https://github.com/khrid/ha-sinergy",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/khrid/ha-sinergy/issues",
+  "loggers": [
+    "custom_components.sinergy"
+  ],
+  "requirements": [],
+  "version": "0.2.0"
+}

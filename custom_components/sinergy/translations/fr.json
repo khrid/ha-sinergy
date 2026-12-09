@@ -1,0 +1,55 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Portail client (Sinergy / EBP)",
+        "description": "Identifiants du portail client. Les points de mesure sont détectés automatiquement. Autre fournisseur utilisant un portail « EBP » : indique son adresse.",
+        "data": {
+          "username": "Identifiant (e-mail)",
+          "password": "Mot de passe",
+          "portal": "Adresse du portail",
+          "history_days": "Historique à importer (jours)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reconnexion Sinergy",
+        "description": "Le portail a refusé la connexion. Saisis à nouveau le mot de passe.",
+        "data": {
+          "password": "Mot de passe"
+        }
+      },
+      "compteur": {
+        "title": "Point de mesure",
+        "description": "Plusieurs points de mesure ont été trouvés sur ce compte. Choisis celui à importer (ajoute l'intégration une seconde fois pour un autre).",
+        "data": {
+          "metering_point": "Point de mesure"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Identifiant ou mot de passe refusé.",
+      "cannot_connect": "Impossible de joindre le portail (adresse correcte ?).",
+      "no_meter": "Aucun point de mesure électrique trouvé sur ce compte."
+    },
+    "abort": {
+      "already_configured": "Ce point de mesure est déjà configuré.",
+      "reauth_successful": "Reconnexion réussie."
+    }
+  },
+  "services": {
+    "simulation": {
+      "name": "Simulation (sans import)",
+      "description": "Récupère une période sur le portail Sinergy et affiche les kWh par jour, sans rien importer dans les statistiques (31 jours au maximum).",
+      "fields": {
+        "date_debut": {
+          "name": "Date de début",
+          "description": "Premier jour à récupérer."
+        },
+        "date_fin": {
+          "name": "Date de fin",
+          "description": "Dernier jour (par défaut : la date de début)."
+        }
+      }
+    }
+  }
+}

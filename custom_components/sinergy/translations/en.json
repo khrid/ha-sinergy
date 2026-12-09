@@ -1,0 +1,55 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Customer portal (Sinergy / EBP)",
+        "description": "Customer portal credentials. Metering points are detected automatically. Other utility using an “EBP” portal: enter its address.",
+        "data": {
+          "username": "Username (e-mail)",
+          "password": "Password",
+          "portal": "Portal address",
+          "history_days": "History to import (days)"
+        }
+      },
+      "compteur": {
+        "title": "Metering point",
+        "description": "Several metering points were found on this account. Pick the one to import (add the integration again for another one).",
+        "data": {
+          "metering_point": "Metering point"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in again",
+        "description": "The portal rejected the login. Enter the password again.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid username or password.",
+      "cannot_connect": "Cannot reach the portal (correct address?).",
+      "no_meter": "No electricity metering point found on this account."
+    },
+    "abort": {
+      "already_configured": "This metering point is already configured.",
+      "reauth_successful": "Signed in again."
+    }
+  },
+  "services": {
+    "simulation": {
+      "name": "Dry run (no import)",
+      "description": "Fetches a period from the portal and shows kWh per day without importing anything into the statistics (31 days max).",
+      "fields": {
+        "date_debut": {
+          "name": "Start date",
+          "description": "First day to fetch."
+        },
+        "date_fin": {
+          "name": "End date",
+          "description": "Last day (default: start date)."
+        }
+      }
+    }
+  }
+}

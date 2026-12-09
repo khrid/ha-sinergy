@@ -1,0 +1,24 @@
+"""Constantes de l'intégration Sinergy / portails clients EBP."""
+
+DOMAIN = "sinergy"
+
+# Portail par défaut. Tout portail « EBP » fonctionne : sa configuration publique
+# (/ebpapi/ebp/config/by-origin/) donne l'API, le serveur Keycloak et le client.
+DEFAULT_PORTAL = "https://portail-ebp.sinergy.ch"
+
+# aggregation=8 : quarts d'heure
+AGGREGATION_15MIN = 8
+# Catégorie de facturation « électricité » dans le portail
+INVOICE_TYPE_CATEGORY = 1
+
+CONF_PORTAL = "portal"
+CONF_METERING_POINT = "metering_point"
+CONF_SUBJECT_ID = "subject_id"
+CONF_ROLE = "role"
+CONF_HISTORY_DAYS = "history_days"
+DEFAULT_HISTORY_DAYS = 365
+DEFAULT_ROLE = "1"
+
+# Taille des tranches de téléchargement (jours) et pause entre deux appels
+CHUNK_DAYS = 14
+PAUSE_SECONDS = 2

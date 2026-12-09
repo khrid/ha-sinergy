@@ -1,0 +1,10 @@
+simulation:
+  fields:
+    date_debut:
+      required: true
+      selector:
+        date:
+    date_fin:
+      required: false
+      selector:
+        date:
