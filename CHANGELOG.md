@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 — 2026-12-09
+### Ajouts / Added
+- Coût d'après les **tarifs officiels de l'ElCom** (données publiques) : options (gestionnaire, commune, profil H1–H8, TVA), statistique de coût en CHF par heure avec le prix de chaque année, capteurs « Prix du kWh » et « Coût dernière journée », coût dans la simulation. Cost from official ElCom tariffs.
+- Le coût suit les corrections du portail (fenêtre de 3 jours) et est recalculé sur tout l'historique au chargement.
+- Une indisponibilité de l'ElCom n'empêche pas l'import de la consommation.
+
 ## 0.4.1 — 2026-12-09
 ### Correction / Fixed
 - 0.4.0 : les réponses volumineuses du portail, reçues en plusieurs paquets, n'étaient lues qu'en partie (« Réponse du portail illisible »). Lecture complète par morceaux, test de régression ajouté. Large portal responses received in several packets were only partly read.

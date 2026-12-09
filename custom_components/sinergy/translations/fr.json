@@ -56,5 +56,41 @@
         }
       }
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Coût de l'électricité",
+        "description": "Calcule le coût de la consommation d'après les tarifs officiels publiés par l'ElCom (données publiques de la Confédération, aucun identifiant envoyé). Prix variable du kWh : énergie, réseau, supplément réseau et taxes ; les frais fixes annuels ne sont pas inclus.",
+        "data": {
+          "cout": "Calculer le coût",
+          "recherche": "Gestionnaire de réseau (nom ou partie du nom)",
+          "categorie": "Profil de consommation (ElCom)",
+          "tva": "TVA comprise"
+        }
+      },
+      "operateur": {
+        "title": "Gestionnaire de réseau",
+        "description": "Plusieurs gestionnaires correspondent : choisis le tien (il figure sur ta facture).",
+        "data": {
+          "operateur": "Gestionnaire"
+        }
+      },
+      "commune": {
+        "title": "Commune",
+        "description": "Les taxes communales varient selon la commune : choisis la tienne.",
+        "data": {
+          "commune": "Commune"
+        }
+      }
+    },
+    "error": {
+      "elcom_unavailable": "Données de l'ElCom inaccessibles pour le moment, réessaie plus tard.",
+      "no_operator": "Aucun gestionnaire de réseau ne correspond à ce nom."
+    },
+    "abort": {
+      "elcom_unavailable": "Données de l'ElCom inaccessibles pour le moment, réessaie plus tard.",
+      "no_tariff": "L'ElCom ne publie pas de tarif pour ce gestionnaire, cette commune et ce profil."
+    }
   }
 }

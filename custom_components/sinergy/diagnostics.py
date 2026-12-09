@@ -12,7 +12,13 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_METERING_POINT, CONF_STATISTIC_ID, CONF_SUBJECT_ID
+from .const import (
+    CONF_METERING_POINT,
+    CONF_STATISTIC_ID,
+    CONF_SUBJECT_ID,
+    OPT_COMMUNE,
+    OPT_COMMUNE_NOM,
+)
 
 TO_REDACT = {
     CONF_USERNAME,
@@ -20,6 +26,8 @@ TO_REDACT = {
     CONF_METERING_POINT,
     CONF_SUBJECT_ID,
     CONF_STATISTIC_ID,
+    OPT_COMMUNE,
+    OPT_COMMUNE_NOM,
     "title",
     "unique_id",
 }
@@ -37,6 +45,8 @@ async def async_get_config_entry_diagnostics(
             "last_update_success": coordinator.last_update_success if coordinator else None,
             "role": coordinator.role if coordinator else None,
             "history_days": coordinator.history_days if coordinator else None,
+            "cout_actif": coordinator.cout_actif if coordinator else None,
+            "tarifs_annees": sorted(coordinator.tarifs) if coordinator else None,
         },
         "data": {
             "derniere_journee": data.derniere_journee.isoformat()

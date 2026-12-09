@@ -31,3 +31,16 @@ MAX_RESPONSE_BYTES = 20 * 1024 * 1024
 # Jours réimportés à chaque mise à jour pour reprendre les corrections du portail
 REIMPORT_DAYS = 3
 PAUSE_SECONDS = 2
+
+# Options : coût d'après les tarifs officiels de l'ElCom
+OPT_COUT = "cout"
+OPT_RECHERCHE = "recherche"
+OPT_OPERATEUR = "operateur"
+OPT_OPERATEUR_NOM = "operateur_nom"
+OPT_COMMUNE = "commune"
+OPT_COMMUNE_NOM = "commune_nom"
+OPT_CATEGORIE = "categorie"
+OPT_TVA = "tva"
+DEFAULT_CATEGORIE = "H2"
+# Tarifs ElCom relus au plus une fois par jour
+TARIFS_MAX_AGE_HOURS = 24

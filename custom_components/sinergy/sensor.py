@@ -13,6 +13,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
 from . import SinergyCoordinator
 from .const import DOMAIN
@@ -23,7 +24,13 @@ async def async_setup_entry(
 ) -> None:
     """Crée les capteurs."""
     coordinator: SinergyCoordinator = entry.runtime_data
-    async_add_entities([SinergyJourSensor(coordinator), SinergyDerniereDonneeSensor(coordinator)])
+    entites: list[SensorEntity] = [
+        SinergyJourSensor(coordinator),
+        SinergyDerniereDonneeSensor(coordinator),
+    ]
+    if coordinator.cout_actif:
+        entites += [SinergyPrixSensor(coordinator), SinergyCoutJourSensor(coordinator)]
+    async_add_entities(entites)
 
 
 class _Base(CoordinatorEntity[SinergyCoordinator]):
@@ -87,3 +94,68 @@ class SinergyDerniereDonneeSensor(_Base, SensorEntity):
     def native_value(self):
         data = self.coordinator.data
         return data.derniere_heure_importee if data else None
+
+
+class SinergyPrixSensor(_Base, SensorEntity):
+    """Prix variable du kWh cette année, d'après les tarifs officiels de l'ElCom.
+
+    Utilisable comme « prix actuel » dans le tableau Énergie : il change seul au 1er janvier.
+    """
+
+    _attr_name = "Prix du kWh"
+    _attr_native_unit_of_measurement = "CHF/kWh"
+    _attr_icon = "mdi:cash"
+    _attr_suggested_display_precision = 4
+
+    def __init__(self, coordinator: SinergyCoordinator) -> None:
+        super().__init__(coordinator, "prix_kwh")
+
+    @property
+    def native_value(self) -> float | None:
+        return self.coordinator.prix_chf_kwh(dt_util.now().date())
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        coordinateur = self.coordinator
+        annee = dt_util.now().year
+        tarif = coordinateur.tarifs.get(annee)
+        if tarif is None:
+            return {}
+        suivant = coordinateur.tarifs.get(annee + 1)
+        return {
+            "annee": annee,
+            "energie_ct_kwh": tarif.energie,
+            "reseau_ct_kwh": tarif.reseau,
+            "supplement_reseau_ct_kwh": tarif.redevance,
+            "taxes_ct_kwh": tarif.taxes,
+            "tva_incluse": coordinateur.tva,
+            "frais_fixes_chf_an": tarif.fixe_chf_an,
+            "frais_comptage_chf_an": tarif.comptage_chf_an,
+            "prix_annee_suivante": suivant.prix_chf_kwh(coordinateur.tva) if suivant else None,
+            "categorie": coordinateur.categorie,
+            "source": "ElCom (tarifs officiels publiés)",
+        }
+
+
+class SinergyCoutJourSensor(_Base, SensorEntity):
+    """Coût de la dernière journée complète (énergie × prix variable)."""
+
+    _attr_name = "Coût dernière journée"
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_native_unit_of_measurement = "CHF"
+    _attr_icon = "mdi:cash-clock"
+
+    def __init__(self, coordinator: SinergyCoordinator) -> None:
+        super().__init__(coordinator, "cout_derniere_journee")
+
+    @property
+    def native_value(self) -> float | None:
+        data = self.coordinator.data
+        return data.derniere_journee_chf if data else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        data = self.coordinator.data
+        if not data or not data.derniere_journee:
+            return {}
+        return {"jour": data.derniere_journee.isoformat()}

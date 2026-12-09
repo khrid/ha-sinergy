@@ -35,6 +35,7 @@ Importe dans Home Assistant la consommation électrique **au quart d'heure** pub
 - **Mise à jour toutes les 6 heures** : nouvelles heures, et reprise des **3 derniers jours** pour intégrer les corrections du portail (valeurs estimées puis réelles).
 - **Deux capteurs :** consommation de la dernière journée complète, date de la dernière donnée importée.
 - **Action `sinergy.simulation` (dry run) :** récupère une période (31 jours au maximum) et affiche les kWh par jour **sans rien importer** (réservée aux administrateurs).
+- **Coût (option)** d'après les **tarifs officiels de l'ElCom** : statistique de coût en CHF par heure (prix de chaque année, TVA comprise ou non), capteur **Prix du kWh** (change seul au 1er janvier, utilisable dans le tableau Énergie) et **Coût dernière journée**. Fonctionne pour tout gestionnaire de réseau suisse.
 - **Plusieurs compteurs :** ajoute l'intégration une fois par compteur ; chacun a sa propre statistique `sinergy:<point de mesure>`.
 - **Diagnostics** téléchargeables, données personnelles masquées.
 
@@ -50,6 +51,13 @@ Importe dans Home Assistant la consommation électrique **au quart d'heure** pub
 4. Saisis ton e-mail et ton mot de passe. Pour un autre fournisseur EBP, remplace l'adresse du portail.
 
 Installation manuelle : copie `custom_components/sinergy` dans le dossier `custom_components` de ta configuration.
+
+### Coût de l'électricité (tarifs ElCom)
+Page de l'intégration > **Configurer** : coche « Calculer le coût », indique ton gestionnaire de réseau (il figure sur ta facture), ta commune (les taxes communales varient) et ton profil de consommation ElCom (H1 à H8).
+
+- Prix retenu : **prix variable du kWh** = énergie + utilisation du réseau + supplément réseau + taxes, pour l'année de chaque heure. Les **frais fixes annuels** (abonnement, comptage) ne sont pas inclus ; ils figurent en attributs du capteur de prix.
+- Source : [ElCom](https://www.elcom.admin.ch/), données publiques de la Confédération (LINDAS). Aucun identifiant n'est envoyé ; seuls le numéro du gestionnaire, la commune et le profil figurent dans la requête.
+- Limites : tarifs « standard » à prix unique ; les tarifs heures pleines / heures creuses ne sont pas encore distingués.
 
 ### Dépannage
 ```yaml
@@ -72,6 +80,7 @@ Imports **15-minute** electricity consumption from the Sinergy (Martigny, Switze
 - **Updates every 6 hours**: new hours, plus the **last 3 days** again to pick up portal corrections (estimated then actual values).
 - **Two sensors:** last full day's consumption, timestamp of the latest imported data.
 - **`sinergy.simulation` action (dry run):** fetches a period (31 days max) and returns kWh per day **without importing anything** (admins only).
+- **Cost (option)** from the **official ElCom tariffs**: hourly CHF cost statistic (each year's price, VAT included or not), **kWh price** sensor (changes by itself on 1 January, usable in the Energy dashboard) and **Last day cost**. Works for any Swiss grid operator.
 - **Several meters:** add the integration once per meter; each gets its own `sinergy:<metering point>` statistic.
 - Downloadable **diagnostics** with personal data redacted.
 
@@ -85,6 +94,9 @@ Imports **15-minute** electricity consumption from the Sinergy (Martigny, Switze
 2. Install **Sinergy / EBP customer portal** and restart Home Assistant.
 3. **Settings > Devices & services > Add integration > Sinergy**.
 4. Enter your e-mail and password. For another EBP utility, change the portal address.
+
+### Electricity cost (ElCom tariffs)
+Integration page > **Configure**: tick “Compute cost”, enter your grid operator (on your bill), your municipality (municipal levies differ) and your ElCom consumption profile (H1 to H8). Variable kWh price = energy + grid usage + grid surcharge + levies, per year; annual fixed charges are not included (shown as price sensor attributes). Source: ElCom federal open data (LINDAS), no credentials sent. Single-rate “standard” tariffs only for now.
 
 ### Troubleshooting
 Enable debug logging (see the YAML above), run `sinergy.simulation` for one day and attach its result and the **diagnostics** (integration page > ⋮ > Download diagnostics) to your issue. **Never post** HAR files, tokens or passwords.

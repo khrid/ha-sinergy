@@ -19,10 +19,11 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
 )
 
-from custom_components.sinergy import statistic_id_for
+from custom_components.sinergy import cost_statistic_id, statistic_id_for
 from custom_components.sinergy.api import SinergyAuthError, SinergyError
 from custom_components.sinergy.const import CONF_STATISTIC_ID, DOMAIN, LEGACY_STATISTIC_ID
 from custom_components.sinergy.diagnostics import async_get_config_entry_diagnostics
+from custom_components.sinergy.elcom import ElcomError, TarifAnnuel
 
 from .common import METERING_POINT, energy_points
 
@@ -295,3 +296,99 @@ async def test_erreur_reseau_sans_adresse_dans_les_journaux(
     await setup(hass, mock_entry, AsyncMock(side_effect=erreur))
     assert mock_entry.state is ConfigEntryState.SETUP_RETRY
     assert METERING_POINT not in caplog.text
+
+
+TARIFS = {
+    2026: TarifAnnuel(2026, 11.5, 6.9, 2.3, 0.8, 72.0, 81.6),  # 21,5 ct hors TVA
+    2027: TarifAnnuel(2027, 11.4, 5.2, 2.3, 0.8, 72.0, 74.4),
+}
+GET_TARIFS = "custom_components.sinergy.async_get_tarifs"
+
+
+@pytest.fixture
+def entry_cout(entry_data: dict) -> MockConfigEntry:
+    return MockConfigEntry(
+        domain=DOMAIN,
+        title="Rue d'Exemple 1",
+        unique_id=METERING_POINT,
+        data=entry_data,
+        options={
+            "cout": True,
+            "operateur": 798,
+            "operateur_nom": "Sinergy Infrastructure SA",
+            "commune": 6136,
+            "commune_nom": "Martigny",
+            "categorie": "H2",
+            "tva": False,
+        },
+    )
+
+
+async def test_cout_calcule(hass: HomeAssistant, entry_cout: MockConfigEntry) -> None:
+    with patch(GET_TARIFS, AsyncMock(return_value=TARIFS)) as tarifs:
+        await setup(hass, entry_cout, fake_portal(0.1))
+    await async_wait_recording_done(hass)
+    assert tarifs.await_args.args[1:] == (798, "H2", 6136)
+
+    cout_id = cost_statistic_id(f"{DOMAIN}:{METERING_POINT.lower()}")
+    days = await hass.async_add_executor_job(daily, hass, cout_id)
+    # 9,6 kWh par jour à 0,215 CHF = 2,064 CHF
+    assert [round(d["change"], 3) for d in days] == [2.064, 2.064, 2.064]
+    assert round(days[-1]["sum"], 3) == 6.192
+
+    prix = hass.states.get("sensor.sinergy_prix_du_kwh")
+    assert float(prix.state) == 0.215
+    assert prix.attributes["prix_annee_suivante"] == 0.197
+    assert prix.attributes["frais_comptage_chf_an"] == 81.6
+    assert float(hass.states.get("sensor.sinergy_cout_derniere_journee").state) == 2.06
+
+
+async def test_cout_avec_tva_et_correction(
+    hass: HomeAssistant, entry_cout: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    entry_cout = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=METERING_POINT,
+        data=dict(entry_cout.data),
+        options={**entry_cout.options, "tva": True},
+    )
+    with patch(GET_TARIFS, AsyncMock(return_value=TARIFS)):
+        await setup(hass, entry_cout, fake_portal(0.1))
+        await refresh_next_day(
+            hass, entry_cout, freezer, fake_portal(0.1, {date(2026, 12, 8): 0.2})
+        )
+    await async_wait_recording_done(hass)
+    cout_id = cost_statistic_id(f"{DOMAIN}:{METERING_POINT.lower()}")
+    days = await hass.async_add_executor_job(daily, hass, cout_id)
+    jour = round(9.6 * 0.215 * 1.081, 3)
+    assert [round(d["change"], 3) for d in days] == [jour, jour, round(jour * 2, 3), jour]
+
+
+async def test_elcom_indisponible_n_empeche_pas_l_import(
+    hass: HomeAssistant, entry_cout: MockConfigEntry, caplog: pytest.LogCaptureFixture
+) -> None:
+    with patch(GET_TARIFS, AsyncMock(side_effect=ElcomError("panne"))):
+        await setup(hass, entry_cout, fake_portal(0.1))
+    assert entry_cout.state is ConfigEntryState.LOADED
+    assert "Tarifs ElCom indisponibles" in caplog.text
+    days = await hass.async_add_executor_job(daily, hass, f"{DOMAIN}:{METERING_POINT.lower()}")
+    assert len(days) == 3
+    assert hass.states.get("sensor.sinergy_prix_du_kwh").state == "unknown"
+
+
+async def test_simulation_avec_cout(hass: HomeAssistant, entry_cout: MockConfigEntry) -> None:
+    with patch(GET_TARIFS, AsyncMock(return_value=TARIFS)):
+        await setup(hass, entry_cout, fake_portal(0.1))
+    with patch(GET_QH, fake_portal(0.1)):
+        response = await hass.services.async_call(
+            DOMAIN, "simulation", {"date_debut": "2026-12-01"}, blocking=True, return_response=True
+        )
+    assert response["chf_par_jour"] == {"2026-12-01": 2.06}
+    assert response["chf_total"] == 2.06
+
+
+async def test_sans_option_cout_pas_de_capteur_de_prix(
+    hass: HomeAssistant, mock_entry: MockConfigEntry
+) -> None:
+    await setup(hass, mock_entry, fake_portal())
+    assert hass.states.get("sensor.sinergy_prix_du_kwh") is None

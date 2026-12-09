@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version revue | 0.4.0 (revue initiale : 0.3.0) |
+| Version revue | 0.5.0 (revue initiale : 0.3.0) |
 | Date | 2026-12-09 |
 | Périmètre | Tout `custom_components/sinergy/` (connexion, client API, formulaire, import, action, capteurs, diagnostics) |
 | Méthode | Relecture manuelle ligne à ligne, analyse statique (Ruff règles `S` / Bandit, CodeQL `security-extended`), tests automatisés des propriétés de sécurité |
@@ -32,6 +32,13 @@
 | 11 | Fonctionnel | Deux compteurs auraient écrit dans la même statistique. | Corrigé : une statistique par compteur (l'ancienne est conservée pour les installations existantes). | `test_identifiant_historique_conserve` |
 
 | 16 | Fonctionnel | Les valeurs estimées puis corrigées par le portail n'étaient jamais reprises. | Corrigé en 0.4.0 : réimport des 3 derniers jours, totaux recalculés. | `test_corrections_du_portail_reprises` |
+
+## Ajout 0.5.0 : tarifs ElCom
+
+- Nouvelle connexion sortante vers `lindas.admin.ch` (données publiques de la Confédération), en HTTPS, sans identifiant. Contenu des requêtes : numéro du gestionnaire de réseau, commune et profil de consommation, aucune donnée de compte ni de consommation.
+- Pas d'injection possible dans les requêtes SPARQL : la recherche par nom se fait localement ; seuls des nombres validés (`int`) et une catégorie prise dans une liste fermée sont insérés. Test : `test_recherche_locale_sans_injection`, `test_categorie_inconnue`.
+- Même plafond de taille (20 Mo) et même délai (60 s) que pour le portail ; une panne de l'ElCom n'interrompt pas l'import (`test_elcom_indisponible_n_empeche_pas_l_import`).
+- Diagnostics : commune masquée.
 
 ## Points ouverts / Open items
 
