@@ -32,7 +32,7 @@ Importe dans Home Assistant la consommation électrique **au quart d'heure** pub
 - **Connexion** avec ton e-mail et ton mot de passe du portail (pas de double authentification).
 - **Détection automatique** du numéro client et des points de mesure. S'il y en a plusieurs, tu choisis dans une liste.
 - **Historique :** importe jusqu'à 365 jours (réglable) dans une statistique externe (kWh, par heure), utilisable dans le **tableau Énergie** et les cartes de statistiques.
-- **Mise à jour toutes les 6 heures**, en ajoutant uniquement les nouvelles heures.
+- **Mise à jour toutes les 6 heures** : nouvelles heures, et reprise des **3 derniers jours** pour intégrer les corrections du portail (valeurs estimées puis réelles).
 - **Deux capteurs :** consommation de la dernière journée complète, date de la dernière donnée importée.
 - **Action `sinergy.simulation` (dry run) :** récupère une période (31 jours au maximum) et affiche les kWh par jour **sans rien importer** (réservée aux administrateurs).
 - **Plusieurs compteurs :** ajoute l'intégration une fois par compteur ; chacun a sa propre statistique `sinergy:<point de mesure>`.
@@ -41,7 +41,7 @@ Importe dans Home Assistant la consommation électrique **au quart d'heure** pub
 ### À savoir
 - **Les données ne sont pas en direct.** Le portail publie la journée en général le lendemain. Pour du temps réel, utilise un lecteur sur l'interface client du compteur (par ex. whatwatt Go) ; cette intégration sert alors de référence officielle et d'historique.
 - **Ne mets pas deux sources pour le même compteur** dans le tableau Énergie : la consommation serait comptée deux fois.
-- Les heures sont importées une seule fois. Pour réimporter une période, supprime la statistique (Outils de développement > Statistiques) puis recharge l'intégration.
+- Au-delà des 3 derniers jours, les heures ne sont plus modifiées. Pour réimporter une période plus ancienne, supprime la statistique (Outils de développement > Statistiques) puis recharge l'intégration.
 
 ### Installation
 1. **Paramètres > Marketplace** (ou HACS avant 2026.11) > menu ⋮ > **Dépôts personnalisés** > ajoute `https://github.com/khrid/ha-sinergy`, catégorie **Intégration**.
@@ -69,7 +69,7 @@ Imports **15-minute** electricity consumption from the Sinergy (Martigny, Switze
 - **Sign-in** with your portal e-mail and password (no two-factor authentication).
 - **Automatic discovery** of the customer number and metering points; pick one from a list if there are several.
 - **History:** imports up to 365 days (configurable) into an external statistic (kWh, hourly), usable in the **Energy dashboard** and statistics cards.
-- **Updates every 6 hours**, adding new hours only.
+- **Updates every 6 hours**: new hours, plus the **last 3 days** again to pick up portal corrections (estimated then actual values).
 - **Two sensors:** last full day's consumption, timestamp of the latest imported data.
 - **`sinergy.simulation` action (dry run):** fetches a period (31 days max) and returns kWh per day **without importing anything** (admins only).
 - **Several meters:** add the integration once per meter; each gets its own `sinergy:<metering point>` statistic.
@@ -78,7 +78,7 @@ Imports **15-minute** electricity consumption from the Sinergy (Martigny, Switze
 ### Good to know
 - **Data is not real-time.** The portal usually publishes a day on the next day. For live data use a reader on the meter's customer interface; this integration then serves as the official reference and history.
 - **Don't add two sources for the same meter** in the Energy dashboard, or consumption is counted twice.
-- Hours are imported once. To re-import a period, delete the statistic (Developer tools > Statistics) and reload the integration.
+- Hours older than 3 days are no longer changed. To re-import an older period, delete the statistic (Developer tools > Statistics) and reload the integration.
 
 ### Installation
 1. **Settings > Marketplace** (or HACS before 2026.11) > ⋮ menu > **Custom repositories** > add `https://github.com/khrid/ha-sinergy`, category **Integration**.
@@ -91,7 +91,7 @@ Enable debug logging (see the YAML above), run `sinergy.simulation` for one day 
 
 ## Qualité et sécurité / Quality and security
 
-- **Tests automatisés** à chaque modification : connexion (PKCE, contrôle `state`), refus des adresses non HTTPS et des formulaires hébergés ailleurs, lecture des séries kW / kWh / index cumulé, formulaire de configuration, import sans doublon, simulation, diagnostics masqués. Automated tests run on every change.
+- **Tests automatisés** à chaque modification : connexion (PKCE, contrôle `state`), refus des adresses non HTTPS et des formulaires hébergés ailleurs, lecture des séries kW / kWh / index cumulé, formulaire de configuration, import sans doublon, reprise des corrections, changements d'heure, connexions simultanées, réponses trop volumineuses, simulation, diagnostics masqués. Automated tests run on every change.
 - **Analyse statique :** Ruff (dont règles de sécurité), Bandit, CodeQL. **Static analysis:** Ruff (incl. security rules), Bandit, CodeQL.
 - **Revue de sécurité** documentée : [docs/security-audit.md](docs/security-audit.md). Signalement de vulnérabilités : [SECURITY.md](SECURITY.md).
 - Aucune dépendance Python externe. No third-party Python dependencies.

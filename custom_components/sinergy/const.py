@@ -26,4 +26,8 @@ DEFAULT_ROLE = "1"
 CHUNK_DAYS = 14
 # Délai maximal d'une requête vers le portail (secondes)
 REQUEST_TIMEOUT = 60
+# Taille maximale d'une réponse du portail (octets)
+MAX_RESPONSE_BYTES = 20 * 1024 * 1024
+# Jours réimportés à chaque mise à jour pour reprendre les corrections du portail
+REIMPORT_DAYS = 3
 PAUSE_SECONDS = 2

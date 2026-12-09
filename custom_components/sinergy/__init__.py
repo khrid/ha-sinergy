@@ -16,6 +16,7 @@ from homeassistant.components.recorder.models import StatisticData, StatisticMet
 from homeassistant.components.recorder.statistics import (
     async_add_external_statistics,
     get_last_statistics,
+    statistics_during_period,
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform, UnitOfEnergy
@@ -46,6 +47,7 @@ from .const import (
     DOMAIN,
     LEGACY_STATISTIC_ID,
     PAUSE_SECONDS,
+    REIMPORT_DAYS,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -60,6 +62,7 @@ class SinergyData:
     derniere_journee_kwh: float | None = None
     derniere_heure_importee: datetime | None = None
     heures_importees: int = 0
+    heures_corrigees: int = 0
     jours: dict[date, float] = field(default_factory=dict)
 
 
@@ -106,19 +109,38 @@ class SinergyCoordinator(DataUpdateCoordinator[SinergyData]):
         self.statistic_name = f"{entry.title} consommation (officielle)"
 
     async def _async_update_data(self) -> SinergyData:
-        last = await get_instance(self.hass).async_add_executor_job(
+        recorder = get_instance(self.hass)
+        last = await recorder.async_add_executor_job(
             get_last_statistics, self.hass, 1, self.statistic_id, True, {"sum"}
         )
         today = dt_util.now().date()
         hier = today - timedelta(days=1)
+        # Heures déjà importées dans la fenêtre de reprise : le portail peut corriger des
+        # valeurs estimées quelques jours plus tard, on réimporte donc les derniers jours.
+        existantes: dict[datetime, float] = {}
+        running_sum = 0.0
         if last.get(self.statistic_id):
-            row = last[self.statistic_id][0]
-            last_start = dt_util.utc_from_timestamp(row["start"])
-            running_sum = float(row["sum"] or 0)
-            debut = dt_util.as_local(last_start + timedelta(hours=1)).date()
+            last_start = dt_util.utc_from_timestamp(last[self.statistic_id][0]["start"])
+            debut = dt_util.as_local(last_start).date() - timedelta(days=REIMPORT_DAYS - 1)
+            fenetre = dt_util.as_utc(dt_util.start_of_local_day(debut))
+            lignes = await recorder.async_add_executor_job(
+                statistics_during_period,
+                self.hass,
+                fenetre - timedelta(hours=1),
+                None,
+                {self.statistic_id},
+                "hour",
+                None,
+                {"state", "sum"},
+            )
+            for ligne in lignes.get(self.statistic_id, []):
+                heure = dt_util.utc_from_timestamp(ligne["start"])
+                if heure < fenetre:
+                    running_sum = float(ligne["sum"] or 0)
+                else:
+                    existantes[heure] = float(ligne["state"] or 0)
         else:
             last_start = None
-            running_sum = 0.0
             debut = today - timedelta(days=self.history_days)
 
         data = SinergyData(derniere_heure_importee=last_start)
@@ -135,34 +157,42 @@ class SinergyCoordinator(DataUpdateCoordinator[SinergyData]):
                 )
             except SinergyAuthError as err:
                 raise ConfigEntryAuthFailed(str(err)) from err
-            except (TimeoutError, SinergyError, aiohttp.ClientError) as err:
+            except SinergyError as err:
                 raise UpdateFailed(f"Portail Sinergy : {err}") from err
+            except (aiohttp.ClientError, TimeoutError) as err:
+                # Pas le message d'origine : il peut contenir l'adresse appelée (point de mesure).
+                # « from None » : la trace d'origine contiendrait aussi cette adresse.
+                raise UpdateFailed(f"Portail Sinergy injoignable ({type(err).__name__})") from None
 
             # Quart d'heure horodaté en fin d'intervalle : 00:15 = 00:00-00:15.
-            heures: dict[datetime, float] = defaultdict(float)
+            debut_tranche = dt_util.as_utc(dt_util.start_of_local_day(jour))
+            fin_tranche = dt_util.as_utc(dt_util.start_of_local_day(fin + timedelta(days=1)))
+            recues: dict[datetime, float] = defaultdict(float)
             for fin_intervalle, kwh_q in points:
-                debut_intervalle = fin_intervalle - timedelta(minutes=15)
-                if dt_util.as_local(debut_intervalle).date() > fin:
+                debut_intervalle = dt_util.as_utc(fin_intervalle - timedelta(minutes=15))
+                if debut_intervalle < debut_tranche or debut_intervalle >= fin_tranche:
                     continue
-                heure = dt_util.as_utc(debut_intervalle).replace(minute=0, second=0, microsecond=0)
-                if last_start is not None and heure <= last_start:
-                    continue
-                heures[heure] += kwh_q
+                heure = debut_intervalle.replace(minute=0, second=0, microsecond=0)
+                recues[heure] += kwh_q
 
+            # Heures absentes de la réponse mais déjà importées : valeur conservée.
+            heures = set(recues) | {h for h in existantes if debut_tranche <= h < fin_tranche}
             stats: list[StatisticData] = []
             for heure in sorted(heures):
-                kwh = round(heures[heure], 4)
+                kwh = round(recues[heure] if heure in recues else existantes[heure], 4)
+                if heure in existantes and heure in recues and abs(existantes[heure] - kwh) > 5e-4:
+                    data.heures_corrigees += 1
                 running_sum = round(running_sum + kwh, 4)
                 stats.append({"start": heure, "state": kwh, "sum": running_sum})
                 j = dt_util.as_local(heure).date()
                 data.jours[j] = round(data.jours.get(j, 0) + kwh, 3)
+                if last_start is None or heure > last_start:
+                    data.heures_importees += 1
             if stats:
                 async_add_external_statistics(
                     self.hass, _metadata(self.statistic_id, self.statistic_name), stats
                 )
-                last_start = stats[-1]["start"]
-                data.derniere_heure_importee = last_start
-                data.heures_importees += len(stats)
+                data.derniere_heure_importee = stats[-1]["start"]
 
             jour = fin + timedelta(days=1)
             if jour <= hier:
@@ -172,8 +202,12 @@ class SinergyCoordinator(DataUpdateCoordinator[SinergyData]):
             derniere = max(data.jours)
             data.derniere_journee = derniere
             data.derniere_journee_kwh = data.jours[derniere]
-        if data.heures_importees:
-            _LOGGER.info("Sinergy : %s heures importées", data.heures_importees)
+        if data.heures_importees or data.heures_corrigees:
+            _LOGGER.info(
+                "Sinergy : %s heures importées, %s corrigées par le portail",
+                data.heures_importees,
+                data.heures_corrigees,
+            )
         return data
 
 
@@ -214,8 +248,12 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             points = await coordinator.client.async_get_quarter_hours(
                 coordinator.metering_point, coordinator.subject_id, debut, fin, coordinator.role
             )
-        except (TimeoutError, SinergyAuthError, SinergyError, aiohttp.ClientError) as err:
+        except (SinergyAuthError, SinergyError) as err:
             raise HomeAssistantError(f"Portail Sinergy : {err}") from err
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise HomeAssistantError(
+                f"Portail Sinergy injoignable ({type(err).__name__})"
+            ) from None
         jours: dict[str, float] = defaultdict(float)
         heures: set[datetime] = set()
         for fin_intervalle, kwh_q in points:

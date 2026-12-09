@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
+import aiohttp
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.recorder.statistics import statistics_during_period
 from homeassistant.config_entries import ConfigEntryState
@@ -41,14 +42,20 @@ def no_pause():
         yield
 
 
-def fake_portal(kwh_per_quarter: float = 0.1):
-    """Simule le portail : 96 quarts d'heure par jour demandé."""
+def fake_portal(kwh_per_quarter: float = 0.1, par_jour: dict[date, float | None] | None = None):
+    """Simule le portail : quarts d'heure de chaque jour demandé.
+
+    ``par_jour`` remplace la valeur de certains jours (None = jour absent de la réponse).
+    """
+    par_jour = par_jour or {}
 
     async def _get(metering_point, subject_id, day_from: date, day_to: date, role="1"):
         points = []
         day = day_from
         while day <= day_to:
-            points += energy_points(day, kwh_per_quarter)
+            kwh = par_jour.get(day, kwh_per_quarter)
+            if kwh is not None:
+                points += energy_points(day, kwh)
             day += timedelta(days=1)
         return points
 
@@ -63,10 +70,10 @@ async def setup(hass: HomeAssistant, entry: MockConfigEntry, portal: AsyncMock) 
     await async_wait_recording_done(hass)
 
 
-def daily(hass: HomeAssistant, statistic_id: str) -> list[dict]:
+def daily(hass: HomeAssistant, statistic_id: str, since: datetime | None = None) -> list[dict]:
     return statistics_during_period(
         hass,
-        dt_util.as_utc(NOW - timedelta(days=10)),
+        dt_util.as_utc(since or NOW - timedelta(days=10)),
         None,
         {statistic_id},
         "day",
@@ -108,7 +115,8 @@ async def test_reprise_sans_doublon(
         await mock_entry.runtime_data.async_refresh()
     await async_wait_recording_done(hass)
 
-    assert portal.await_args.args[2] == date(2026, 12, 9)
+    # Fenêtre de reprise des corrections : les 3 derniers jours importés, puis le nouveau.
+    assert portal.await_args.args[2] == date(2026, 12, 6)
     days = await hass.async_add_executor_job(daily, hass, f"{DOMAIN}:{METERING_POINT.lower()}")
     assert [round(d["change"], 3) for d in days] == [9.6] * 4
     assert round(days[-1]["sum"], 3) == 38.4
@@ -213,3 +221,77 @@ async def test_dechargement_ferme_la_session(
     await hass.async_block_till_done()
     assert mock_entry.state is ConfigEntryState.NOT_LOADED
     assert session.closed
+
+
+async def refresh_next_day(hass, entry, freezer, portal, days: int = 1) -> None:
+    freezer.move_to(NOW + timedelta(days=days))
+    with patch(GET_QH, portal):
+        await entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+    await async_wait_recording_done(hass)
+
+
+async def test_corrections_du_portail_reprises(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Valeurs estimées corrigées plus tard par le portail : les 3 derniers jours sont repris."""
+    await setup(hass, mock_entry, fake_portal(0.1))
+    corrige = fake_portal(0.1, {date(2026, 12, 8): 0.2})
+    await refresh_next_day(hass, mock_entry, freezer, corrige)
+
+    # Fenêtre de reprise : du 6 au 9 décembre ; seul le 8 change.
+    assert corrige.await_args.args[2] == date(2026, 12, 6)
+    stat_id = f"{DOMAIN}:{METERING_POINT.lower()}"
+    days = await hass.async_add_executor_job(daily, hass, stat_id)
+    assert [round(d["change"], 3) for d in days] == [9.6, 9.6, 19.2, 9.6]
+    # Totaux recalculés et continus : aucune valeur négative, total final cohérent.
+    assert round(days[-1]["sum"], 3) == 48.0
+    assert mock_entry.runtime_data.data.heures_corrigees == 24
+    assert mock_entry.runtime_data.data.heures_importees == 24
+
+
+async def test_jour_absent_de_la_reponse_conserve(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Un jour déjà importé, absent d'une réponse ultérieure, garde ses valeurs."""
+    await setup(hass, mock_entry, fake_portal(0.1))
+    await refresh_next_day(hass, mock_entry, freezer, fake_portal(0.1, {date(2026, 12, 7): None}))
+
+    days = await hass.async_add_executor_job(daily, hass, f"{DOMAIN}:{METERING_POINT.lower()}")
+    assert [round(d["change"], 3) for d in days] == [9.6] * 4
+    assert round(days[-1]["sum"], 3) == 38.4
+
+
+@pytest.mark.parametrize(
+    ("jour", "quarts"),
+    [(date(2026, 3, 29), 92), (date(2026, 10, 25), 100)],
+    ids=["heure-d-ete-23h", "heure-d-hiver-25h"],
+)
+async def test_changement_d_heure(
+    hass: HomeAssistant,
+    entry_data: dict,
+    freezer: FrozenDateTimeFactory,
+    jour: date,
+    quarts: int,
+) -> None:
+    freezer.move_to(datetime(jour.year, jour.month, jour.day + 1, 12, tzinfo=NOW.tzinfo))
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=METERING_POINT, data={**entry_data, "history_days": 1}
+    )
+    await setup(hass, entry, fake_portal(0.1))
+
+    stat_id = f"{DOMAIN}:{METERING_POINT.lower()}"
+    since = datetime(jour.year, jour.month, jour.day, tzinfo=NOW.tzinfo) - timedelta(days=1)
+    days = await hass.async_add_executor_job(daily, hass, stat_id, since)
+    assert [round(d["change"], 3) for d in days] == [round(quarts * 0.1, 3)]
+    assert entry.runtime_data.data.heures_importees == quarts // 4
+
+
+async def test_erreur_reseau_sans_adresse_dans_les_journaux(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Le message d'erreur réseau d'origine (avec l'adresse appelée) n'est pas journalisé."""
+    erreur = aiohttp.ClientConnectionError(f"https://portail.example.ch/x/{METERING_POINT}")
+    await setup(hass, mock_entry, AsyncMock(side_effect=erreur))
+    assert mock_entry.state is ConfigEntryState.SETUP_RETRY
+    assert METERING_POINT not in caplog.text

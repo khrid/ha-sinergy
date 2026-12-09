@@ -3,6 +3,7 @@ découverte des points de mesure et lecture des courbes de charge."""
 
 from __future__ import annotations
 
+import asyncio
 import base64
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -19,7 +20,7 @@ from urllib.parse import parse_qs, urlparse
 
 import aiohttp
 
-from .const import AGGREGATION_15MIN, INVOICE_TYPE_CATEGORY, REQUEST_TIMEOUT
+from .const import AGGREGATION_15MIN, INVOICE_TYPE_CATEGORY, MAX_RESPONSE_BYTES, REQUEST_TIMEOUT
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -46,6 +47,28 @@ class SinergyAuthError(Exception):
 
 
 _TIMEOUT = aiohttp.ClientTimeout(total=REQUEST_TIMEOUT)
+
+
+async def _read(resp: aiohttp.ClientResponse) -> bytes:
+    """Corps de la réponse, plafonné : une réponse anormale ne peut pas saturer la mémoire."""
+    length = resp.headers.get("Content-Length")
+    if length and length.isdigit() and int(length) > MAX_RESPONSE_BYTES:
+        raise SinergyError("Réponse du portail trop volumineuse")
+    body = await resp.content.read(MAX_RESPONSE_BYTES + 1)
+    if len(body) > MAX_RESPONSE_BYTES:
+        raise SinergyError("Réponse du portail trop volumineuse")
+    return body
+
+
+async def _read_json(resp: aiohttp.ClientResponse) -> Any:
+    try:
+        return json.loads(await _read(resp))
+    except ValueError as err:
+        raise SinergyError("Réponse du portail illisible") from err
+
+
+async def _read_text(resp: aiohttp.ClientResponse) -> str:
+    return (await _read(resp)).decode(resp.charset or "utf-8", errors="replace")
 
 
 @dataclass
@@ -75,6 +98,9 @@ class SinergyClient:
         self._access_token: str | None = None
         self._refresh_token: str | None = None
         self._expires_at = 0.0
+        # Une seule connexion / un seul renouvellement à la fois (mise à jour et simulation
+        # peuvent appeler le portail en même temps et partagent les cookies de connexion).
+        self._lock = asyncio.Lock()
         self.subject_id: str | None = None
 
     @property
@@ -91,7 +117,7 @@ class SinergyClient:
         ) as resp:
             if resp.status != 200:
                 raise SinergyError(f"Portail EBP introuvable (HTTP {resp.status})")
-            conf = await resp.json(content_type=None)
+            conf = await _read_json(resp)
         try:
             api = require_https(conf["apiUrl"].rstrip("/"))
             issuer = require_https(conf["auth"]["issuer"].rstrip("/"))
@@ -125,7 +151,7 @@ class SinergyClient:
         async with self._session.get(
             f"{self._issuer}/protocol/openid-connect/auth", params=params, timeout=_TIMEOUT
         ) as resp:
-            page = await resp.text()
+            page = await _read_text(resp)
         match = _FORM_RE.search(page) or _FORM_RE_ALT.search(page)
         if not match:
             raise SinergyError("Formulaire de connexion introuvable")
@@ -169,10 +195,15 @@ class SinergyClient:
                 raise SinergyAuthError("Jeton refusé")
             if resp.status != 200:
                 raise SinergyError(f"Erreur jeton HTTP {resp.status}")
-            body = await resp.json()
-        self._access_token = body["access_token"]
+            body = await _read_json(resp)
+        try:
+            access_token = str(body["access_token"])
+            expires_in = int(body.get("expires_in", 60))
+        except (KeyError, TypeError, ValueError, AttributeError) as err:
+            raise SinergyError("Réponse de jeton inattendue") from err
+        self._access_token = access_token
         self._refresh_token = body.get("refresh_token")
-        self._expires_at = time.monotonic() + int(body.get("expires_in", 60)) - 30
+        self._expires_at = time.monotonic() + expires_in - 30
         self.subject_id = self._subject_from_token(self._access_token)
 
     @staticmethod
@@ -192,6 +223,10 @@ class SinergyClient:
         return str(value) if value is not None else None
 
     async def _ensure_token(self) -> str:
+        async with self._lock:
+            return await self._ensure_token_locked()
+
+    async def _ensure_token_locked(self) -> str:
         if self._access_token and time.monotonic() < self._expires_at:
             return self._access_token
         if self._refresh_token:
@@ -222,11 +257,12 @@ class SinergyClient:
                 return None
             if resp.status != 200:
                 raise SinergyError(f"Erreur API HTTP {resp.status} ({path.split('/')[1]})")
-            return await resp.json(content_type=None)
+            return await _read_json(resp)
 
     async def async_test_login(self) -> None:
         """Vérifie les identifiants (utilisé par le formulaire de configuration)."""
-        await self._login()
+        async with self._lock:
+            await self._login()
 
     async def async_discover(self) -> list[MeteringPoint]:
         """Points de mesure du compte : objets (adresses) puis points de mesure de chacun."""

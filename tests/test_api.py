@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from datetime import date, datetime
 import re
+from unittest.mock import patch
 
 import pytest
 from pytest_homeassistant_custom_component.test_util.aiohttp import (
@@ -406,3 +407,48 @@ def test_reponses_invalides(body) -> None:
 
 def test_reponse_vide() -> None:
     assert parse_meterdata({}) == []
+
+
+async def test_une_seule_connexion_a_la_fois(session, mocked) -> None:
+    """Deux appels simultanés sans jeton : une seule connexion au portail."""
+    portal = Portal(mocked)
+    portal.login()
+    sinergy = client(session)
+    await asyncio.gather(sinergy._ensure_token(), sinergy._ensure_token(), sinergy._ensure_token())
+    assert len(portal.form_posts) == 1
+
+
+async def test_reponse_trop_volumineuse(session, mocked) -> None:
+    sinergy = await logged_in(session, mocked)
+    mocked.get(re.compile(r"meterdatavalues"), body="[" + "1," * 200 + "1]")
+    with patch("custom_components.sinergy.api.MAX_RESPONSE_BYTES", 100):
+        with pytest.raises(SinergyError, match="volumineuse"):
+            await sinergy.async_get_quarter_hours(
+                METERING_POINT, SUBJECT_ID, date.today(), date.today()
+            )
+
+
+async def test_reponse_trop_volumineuse_annoncee(session, mocked) -> None:
+    sinergy = await logged_in(session, mocked)
+    mocked.get(re.compile(r"meterdatavalues"), body="[]", headers={"Content-Length": "999999999"})
+    with pytest.raises(SinergyError, match="volumineuse"):
+        await sinergy.async_get_quarter_hours(
+            METERING_POINT, SUBJECT_ID, date.today(), date.today()
+        )
+
+
+async def test_reponse_json_illisible(session, mocked) -> None:
+    sinergy = await logged_in(session, mocked)
+    mocked.get(re.compile(r"meterdatavalues"), body="<html>erreur</html>")
+    with pytest.raises(SinergyError, match="illisible"):
+        await sinergy.async_get_quarter_hours(
+            METERING_POINT, SUBJECT_ID, date.today(), date.today()
+        )
+
+
+async def test_reponse_de_jeton_incomplete(session, mocked) -> None:
+    portal = Portal(mocked)
+    portal._token = lambda url, data: (200, {"json": {"token_type": "Bearer"}})
+    portal.login()
+    with pytest.raises(SinergyError, match="jeton"):
+        await client(session).async_test_login()

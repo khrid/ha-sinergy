@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 — 2026-12-09
+### Fiabilité des données / Data reliability
+- Les 3 derniers jours sont réimportés à chaque mise à jour : les valeurs estimées puis corrigées par le portail sont reprises, les totaux recalculés. Last 3 days re-imported on each update to pick up portal corrections.
+- Une heure déjà importée mais absente d'une réponse ultérieure garde sa valeur.
+- Tests des changements d'heure (journées de 23 et 25 heures).
+### Sécurité / Security
+- Une seule connexion au portail à la fois (verrou) : plus de connexions concurrentes qui s'effacent leurs cookies.
+- Taille des réponses du portail plafonnée à 20 Mo.
+- Réponse de jeton validée.
+- Les erreurs réseau ne journalisent plus l'adresse appelée (qui contient le point de mesure).
+
 ## 0.3.0 — 2026-12-09
 ### Sécurité / Security
 - HTTPS obligatoire pour l'adresse du portail et pour les adresses qu'il annonce.

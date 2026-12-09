@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import base64
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 import json
 from zoneinfo import ZoneInfo
 
@@ -53,11 +53,17 @@ def token_response(subject_id: str | None = SUBJECT_ID, expires_in: int = 300) -
 
 
 def quarter_hours(day: date, kwh: float = 0.1) -> list[dict]:
-    """96 quarts d'heure d'une journée locale, horodatés en fin d'intervalle."""
-    start = datetime(day.year, day.month, day.day, tzinfo=ZURICH)
-    return [
-        {"x": (start + timedelta(minutes=15 * (i + 1))).isoformat(), "y": kwh} for i in range(96)
-    ]
+    """Quarts d'heure d'une journée locale (92 ou 100 lors des changements d'heure),
+    horodatés en fin d'intervalle, avec le décalage horaire local."""
+    start = datetime(day.year, day.month, day.day, tzinfo=ZURICH).astimezone(UTC)
+    nxt = day + timedelta(days=1)
+    end = datetime(nxt.year, nxt.month, nxt.day, tzinfo=ZURICH).astimezone(UTC)
+    points = []
+    t = start
+    while t < end:
+        t += timedelta(minutes=15)
+        points.append({"x": t.astimezone(ZURICH).isoformat(), "y": kwh})
+    return points
 
 
 def meterdata(points: list[dict], unit: str = "kWh", **extra) -> dict:

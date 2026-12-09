@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Version revue | 0.3.0 |
+| Version revue | 0.4.0 (revue initiale : 0.3.0) |
 | Date | 2026-12-09 |
 | Périmètre | Tout `custom_components/sinergy/` (connexion, client API, formulaire, import, action, capteurs, diagnostics) |
 | Méthode | Relecture manuelle ligne à ligne, analyse statique (Ruff règles `S` / Bandit, CodeQL `security-extended`), tests automatisés des propriétés de sécurité |
@@ -25,7 +25,17 @@
 | 8 | Info | La signature du jeton d'accès n'est pas vérifiée. | Accepté : seul le numéro client y est lu ; le jeton vient d'être reçu en HTTPS et n'accorde aucun droit local. | `test_numero_client_absent_du_jeton` |
 | 9 | Info | Le mot de passe est stocké dans la configuration de Home Assistant (`.storage`), comme pour toute intégration à identifiants : il sert à se reconnecter. | Accepté. Recommandation : chiffrer les sauvegardes de Home Assistant. | — |
 | 10 | Info | Risque de fuite via les tickets (fichiers HAR contenant des jetons). | Corrigé : diagnostics avec identifiant, mot de passe, numéro client, point de mesure et adresse masqués. | `test_diagnostics_masques` |
+| 12 | Moyenne | Mise à jour et simulation pouvaient se connecter en même temps et effacer mutuellement leurs cookies de connexion (échec, voire demande de reconnexion injustifiée). | Corrigé en 0.4.0 : une seule connexion à la fois. | `test_une_seule_connexion_a_la_fois` |
+| 13 | Faible | Taille des réponses du portail non limitée (saturation mémoire possible sur une petite machine). | Corrigé en 0.4.0 : 20 Mo au maximum, annoncés ou reçus. | `test_reponse_trop_volumineuse*` |
+| 14 | Faible | Les erreurs réseau journalisaient l'adresse appelée, qui contient le point de mesure (donnée personnelle). | Corrigé en 0.4.0 : seul le type d'erreur est journalisé. | `test_erreur_reseau_sans_adresse_dans_les_journaux` |
+| 15 | Faible | Réponse de jeton incomplète non contrôlée. | Corrigé en 0.4.0. | `test_reponse_de_jeton_incomplete` |
 | 11 | Fonctionnel | Deux compteurs auraient écrit dans la même statistique. | Corrigé : une statistique par compteur (l'ancienne est conservée pour les installations existantes). | `test_identifiant_historique_conserve` |
+
+| 16 | Fonctionnel | Les valeurs estimées puis corrigées par le portail n'étaient jamais reprises. | Corrigé en 0.4.0 : réimport des 3 derniers jours, totaux recalculés. | `test_corrections_du_portail_reprises` |
+
+## Points ouverts / Open items
+
+- Le mot de passe est conservé pour pouvoir se reconnecter (constat 9). Piste étudiée : un jeton de longue durée (« accès hors ligne ») à la place, si le portail l'autorise.
 
 ## Points vérifiés sans constat / Checked, no finding
 
