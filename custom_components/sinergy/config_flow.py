@@ -12,7 +12,6 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.helpers import selector
-from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .api import MeteringPoint, SinergyAuthError, SinergyClient, SinergyError
 from .const import (
@@ -41,21 +40,21 @@ class SinergyConfigFlow(ConfigFlow, domain=DOMAIN):
         self._points: list[MeteringPoint] = []
 
     async def _run(self, portal: str, username: str, password: str, discover: bool) -> str | None:
-        session = async_create_clientsession(
-            self.hass, cookie_jar=aiohttp.CookieJar(), auto_cleanup=False
-        )
+        # Session courte, propre au formulaire : cookies de connexion isolés et fermée à la fin.
+        # (Une session créée par Home Assistant ne doit pas être fermée par l'intégration.)
         try:
-            client = SinergyClient(session, username, password, portal)
-            if discover:
-                self._points = await client.async_discover()
-            else:
-                await client.async_test_login()
+            async with aiohttp.ClientSession(
+                cookie_jar=aiohttp.CookieJar(), timeout=aiohttp.ClientTimeout(total=120)
+            ) as session:
+                client = SinergyClient(session, username, password, portal)
+                if discover:
+                    self._points = await client.async_discover()
+                else:
+                    await client.async_test_login()
         except SinergyAuthError:
             return "invalid_auth"
         except (SinergyError, aiohttp.ClientError, TimeoutError):
             return "cannot_connect"
-        finally:
-            await session.close()
         if discover and not self._points:
             return "no_meter"
         return None
