@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0 — 2026-12-10
+### Fiabilité / Reliability
+- Après un échec de mise à jour, **nouvel essai dans 10 min**, puis 30 min, 1 h, 2 h, au lieu d'attendre 6 h (il fallait recharger l'intégration à la main). Retry after 10 min, 30 min, 1 h, 2 h instead of waiting 6 h.
+- Un échec passager ne rend plus les capteurs indisponibles : valeur gardée pendant 2 échecs, simple avertissement dans le journal (plus d'erreur pour une coupure réseau d'une nuit). Transient failures keep sensor values and log a warning.
+- Message d'erreur selon la cause : « Serveur Sinergy introuvable (DNS) », « pas de réponse », « connexion impossible », « connexion coupée ». Clear cause in error messages.
+### Ajouts / Added
+- Capteur de diagnostic **Portail joignable** (connectivité) avec la cause de l'échec, le nombre d'échecs consécutifs, la dernière réussite et le prochain essai. Portal reachable diagnostic sensor.
+- Diagnostics : échecs consécutifs et dernière erreur.
+
 ## 0.6.0 — 2026-12-09
 ### Correction du prix / Price fix
 - Le prix du kWh inclut maintenant les éléments Swissgrid facturés par kWh (services système, réserve d'électricité, coûts solidaires), retrouvés dans les données ElCom. Contrôle avec la fiche Sinergy 2026 : 22,23 ct hors TVA (0,73 ct manquaient), 24,03 ct TTC. kWh price now includes Swissgrid per-kWh items.

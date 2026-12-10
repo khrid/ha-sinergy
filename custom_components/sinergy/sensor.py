@@ -10,13 +10,11 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfEnergy
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from . import SinergyCoordinator
-from .const import DOMAIN
+from .entity import SinergyEntity
 
 
 async def async_setup_entry(
@@ -33,21 +31,7 @@ async def async_setup_entry(
     async_add_entities(entites)
 
 
-class _Base(CoordinatorEntity[SinergyCoordinator]):
-    _attr_has_entity_name = True
-
-    def __init__(self, coordinator: SinergyCoordinator, key: str) -> None:
-        super().__init__(coordinator)
-        self._attr_unique_id = f"{coordinator.metering_point}_{key}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, coordinator.metering_point)},
-            name="Sinergy",
-            manufacturer="Sinergy",
-            model="Point de mesure",
-        )
-
-
-class SinergyJourSensor(_Base, RestoreSensor):
+class SinergyJourSensor(SinergyEntity, RestoreSensor):
     """kWh de la dernière journée complète publiée par le portail."""
 
     _attr_name = "Consommation dernière journée"
@@ -80,7 +64,7 @@ class SinergyJourSensor(_Base, RestoreSensor):
             self._attr_extra_state_attributes = {"jour": data.derniere_journee.isoformat()}
 
 
-class SinergyDerniereDonneeSensor(_Base, SensorEntity):
+class SinergyDerniereDonneeSensor(SinergyEntity, SensorEntity):
     """Heure de la dernière donnée importée dans les statistiques."""
 
     _attr_name = "Dernière donnée importée"
@@ -96,7 +80,7 @@ class SinergyDerniereDonneeSensor(_Base, SensorEntity):
         return data.derniere_heure_importee if data else None
 
 
-class SinergyPrixSensor(_Base, SensorEntity):
+class SinergyPrixSensor(SinergyEntity, SensorEntity):
     """Prix variable du kWh cette année, d'après les tarifs officiels de l'ElCom.
 
     Utilisable comme « prix actuel » dans le tableau Énergie : il change seul au 1er janvier.
@@ -139,7 +123,7 @@ class SinergyPrixSensor(_Base, SensorEntity):
         }
 
 
-class SinergyCoutJourSensor(_Base, SensorEntity):
+class SinergyCoutJourSensor(SinergyEntity, SensorEntity):
     """Coût de la dernière journée complète (énergie × prix variable)."""
 
     _attr_name = "Coût dernière journée"

@@ -43,6 +43,8 @@ async def async_get_config_entry_diagnostics(
         "entry": async_redact_data(entry.as_dict(), TO_REDACT),
         "coordinator": {
             "last_update_success": coordinator.last_update_success if coordinator else None,
+            "echecs_consecutifs": coordinator.echecs if coordinator else None,
+            "derniere_erreur": coordinator.derniere_erreur if coordinator else None,
             "role": coordinator.role if coordinator else None,
             "history_days": coordinator.history_days if coordinator else None,
             "cout_actif": coordinator.cout_actif if coordinator else None,

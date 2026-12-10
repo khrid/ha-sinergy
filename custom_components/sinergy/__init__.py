@@ -33,7 +33,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
-from .api import SinergyAuthError, SinergyClient, SinergyError
+from .api import SinergyAuthError, SinergyClient, SinergyError, message_injoignable
 from .const import (
     CHUNK_DAYS,
     CONF_HISTORY_DAYS,
@@ -46,6 +46,7 @@ from .const import (
     DEFAULT_PORTAL,
     DEFAULT_ROLE,
     DOMAIN,
+    FAILURES_BEFORE_UNAVAILABLE,
     LEGACY_STATISTIC_ID,
     OPT_ABONNEMENTS,
     OPT_CATEGORIE,
@@ -55,12 +56,15 @@ from .const import (
     OPT_TVA,
     PAUSE_SECONDS,
     REIMPORT_DAYS,
+    RETRY_MINUTES,
     TARIFS_MAX_AGE_HOURS,
+    UPDATE_INTERVAL_HOURS,
 )
 from .elcom import ElcomError, TarifAnnuel, async_get_tarifs
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
+UPDATE_INTERVAL = timedelta(hours=UPDATE_INTERVAL_HOURS)
 
 
 @dataclass
@@ -113,8 +117,13 @@ class SinergyCoordinator(DataUpdateCoordinator[SinergyData]):
             _LOGGER,
             config_entry=entry,
             name=DOMAIN,
-            update_interval=timedelta(hours=6),
+            update_interval=UPDATE_INTERVAL,
         )
+        # Joignabilité du portail (capteur « Portail joignable »).
+        self.echecs = 0
+        self.derniere_erreur: str | None = None
+        self.derniere_reussite: datetime | None = None
+        self.derniere_tentative: datetime | None = None
         self.client = client
         self.metering_point: str = entry.data[CONF_METERING_POINT]
         self.subject_id: str = str(entry.data[CONF_SUBJECT_ID])
@@ -228,6 +237,42 @@ class SinergyCoordinator(DataUpdateCoordinator[SinergyData]):
         self._cout_complet = False
 
     async def _async_update_data(self) -> SinergyData:
+        """Mise à jour ; en cas d'échec, nouvel essai rapproché.
+
+        Un échec passager (portail ou réseau) ne rend pas les capteurs indisponibles :
+        les données précédentes sont gardées et l'échec est signalé par le capteur
+        « Portail joignable ». Au-delà de FAILURES_BEFORE_UNAVAILABLE échecs consécutifs,
+        l'erreur remonte normalement.
+        """
+        self.derniere_tentative = dt_util.utcnow()
+        try:
+            data = await self._async_importer()
+        except UpdateFailed as err:
+            self.echecs += 1
+            self.derniere_erreur = str(err)
+            minutes = RETRY_MINUTES[min(self.echecs, len(RETRY_MINUTES)) - 1]
+            self.update_interval = min(timedelta(minutes=minutes), UPDATE_INTERVAL)
+            message = f"{err} (nouvel essai dans {minutes} min)"
+            if self.data is not None and self.echecs < FAILURES_BEFORE_UNAVAILABLE:
+                _LOGGER.warning("%s", message)
+                return self.data
+            raise UpdateFailed(message) from None
+        if self.echecs:
+            _LOGGER.info("Portail Sinergy de nouveau joignable après %s échec(s)", self.echecs)
+        self.echecs = 0
+        self.derniere_erreur = None
+        self.derniere_reussite = self.derniere_tentative
+        self.update_interval = UPDATE_INTERVAL
+        return data
+
+    @property
+    def prochain_essai(self) -> datetime | None:
+        """Heure approximative de la prochaine tentative."""
+        if self.derniere_tentative is None or self.update_interval is None:
+            return None
+        return self.derniere_tentative + self.update_interval
+
+    async def _async_importer(self) -> SinergyData:
         recorder = get_instance(self.hass)
         last = await recorder.async_add_executor_job(
             get_last_statistics, self.hass, 1, self.statistic_id, True, {"sum"}
@@ -289,7 +334,7 @@ class SinergyCoordinator(DataUpdateCoordinator[SinergyData]):
             except (aiohttp.ClientError, TimeoutError) as err:
                 # Pas le message d'origine : il peut contenir l'adresse appelée (point de mesure).
                 # « from None » : la trace d'origine contiendrait aussi cette adresse.
-                raise UpdateFailed(f"Portail Sinergy injoignable ({type(err).__name__})") from None
+                raise UpdateFailed(message_injoignable(err)) from None
 
             # Quart d'heure horodaté en fin d'intervalle : 00:15 = 00:00-00:15.
             debut_tranche = dt_util.as_utc(dt_util.start_of_local_day(jour))

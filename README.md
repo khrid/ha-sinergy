@@ -34,6 +34,7 @@ Importe dans Home Assistant la consommation électrique **au quart d'heure** pub
 - **Historique :** importe jusqu'à 365 jours (réglable) dans une statistique externe (kWh, par heure), utilisable dans le **tableau Énergie** et les cartes de statistiques.
 - **Mise à jour toutes les 6 heures** : nouvelles heures, et reprise des **3 derniers jours** pour intégrer les corrections du portail (valeurs estimées puis réelles).
 - **Deux capteurs :** consommation de la dernière journée complète, date de la dernière donnée importée.
+- **Portail injoignable ?** Le capteur de diagnostic **Portail joignable** passe à « Déconnecté » avec la cause (DNS, pas de réponse, connexion impossible, erreur HTTP du portail) et l'heure du prochain essai. Après un échec, nouvel essai dans 10 min, puis 30 min, 1 h, 2 h. Les capteurs gardent leur valeur pendant les 2 premiers échecs ; ils deviennent indisponibles au 3e.
 - **Action `sinergy.simulation` (dry run) :** récupère une période (31 jours au maximum) et affiche les kWh par jour **sans rien importer** (réservée aux administrateurs).
 - **Coût (option)** d'après les **tarifs officiels de l'ElCom** : statistique de coût en CHF par heure (prix de chaque année, TVA comprise ou non), capteur **Prix du kWh** (change seul au 1er janvier, utilisable dans le tableau Énergie) et **Coût dernière journée**. Fonctionne pour tout gestionnaire de réseau suisse.
 - **Plusieurs compteurs :** ajoute l'intégration une fois par compteur ; chacun a sa propre statistique `sinergy:<point de mesure>`.
@@ -81,6 +82,7 @@ Imports **15-minute** electricity consumption from the Sinergy (Martigny, Switze
 - **History:** imports up to 365 days (configurable) into an external statistic (kWh, hourly), usable in the **Energy dashboard** and statistics cards.
 - **Updates every 6 hours**: new hours, plus the **last 3 days** again to pick up portal corrections (estimated then actual values).
 - **Two sensors:** last full day's consumption, timestamp of the latest imported data.
+- **Portal unreachable?** The **Portal reachable** diagnostic sensor turns off with the cause (DNS, no response, connection refused, portal HTTP error) and the next retry time. After a failure, retries in 10 min, then 30 min, 1 h, 2 h. Sensors keep their value for the first 2 failures and become unavailable on the 3rd.
 - **`sinergy.simulation` action (dry run):** fetches a period (31 days max) and returns kWh per day **without importing anything** (admins only).
 - **Cost (option)** from the **official ElCom tariffs**: hourly CHF cost statistic (each year's price, VAT included or not), **kWh price** sensor (changes by itself on 1 January, usable in the Energy dashboard) and **Last day cost**. Works for any Swiss grid operator.
 - **Several meters:** add the integration once per meter; each gets its own `sinergy:<metering point>` statistic.

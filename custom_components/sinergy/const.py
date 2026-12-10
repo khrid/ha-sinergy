@@ -31,6 +31,13 @@ MAX_RESPONSE_BYTES = 20 * 1024 * 1024
 # Jours réimportés à chaque mise à jour pour reprendre les corrections du portail
 REIMPORT_DAYS = 3
 PAUSE_SECONDS = 2
+# Mise à jour normale toutes les 6 h ; après un échec, nouvel essai plus tôt
+# (10 min, 30 min, 1 h, 2 h, puis l'intervalle normal).
+UPDATE_INTERVAL_HOURS = 6
+RETRY_MINUTES = (10, 30, 60, 120)
+# Échecs consécutifs tolérés sans rendre les capteurs indisponibles (les données sont
+# journalières : une coupure réseau passagère ne doit pas les effacer).
+FAILURES_BEFORE_UNAVAILABLE = 3
 
 # Options : coût d'après les tarifs officiels de l'ElCom
 OPT_COUT = "cout"

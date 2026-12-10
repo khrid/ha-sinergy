@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
-from unittest.mock import AsyncMock, patch
+import socket
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
 from freezegun.api import FrozenDateTimeFactory
@@ -20,7 +21,7 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 )
 
 from custom_components.sinergy import cost_statistic_id, statistic_id_for
-from custom_components.sinergy.api import SinergyAuthError, SinergyError
+from custom_components.sinergy.api import SinergyAuthError, SinergyError, message_injoignable
 from custom_components.sinergy.const import CONF_STATISTIC_ID, DOMAIN, LEGACY_STATISTIC_ID
 from custom_components.sinergy.diagnostics import async_get_config_entry_diagnostics
 from custom_components.sinergy.elcom import ElcomError, TarifAnnuel
@@ -409,3 +410,97 @@ async def test_cout_avec_abonnements(hass: HomeAssistant, entry_cout: MockConfig
     # 2,064 CHF d'énergie + 153,60 CHF / 365 jours d'abonnements
     attendu = round(2.064 + 153.6 / 365, 3)
     assert [round(d["change"], 3) for d in days] == [attendu] * 3
+
+
+def _erreur_dns() -> aiohttp.ClientError:
+    dns = getattr(aiohttp, "ClientConnectorDNSError", aiohttp.ClientConnectorError)
+    return dns(MagicMock(), socket.gaierror(-3, "Temporary failure in name resolution"))
+
+
+@pytest.mark.parametrize(
+    ("erreur", "attendu"),
+    [
+        (_erreur_dns(), "introuvable (DNS)"),
+        (
+            aiohttp.ClientConnectorError(MagicMock(), socket.gaierror(-2, "x")),
+            "introuvable (DNS)",
+        ),
+        (
+            aiohttp.ClientConnectorError(MagicMock(), ConnectionRefusedError()),
+            "connexion impossible",
+        ),
+        (TimeoutError(), "délai dépassé"),
+        (aiohttp.ServerDisconnectedError(), "coupée par le serveur"),
+        (aiohttp.ClientPayloadError("x"), "injoignable (ClientPayloadError)"),
+    ],
+)
+def test_message_injoignable(erreur: BaseException, attendu: str) -> None:
+    message = message_injoignable(erreur)
+    assert attendu in message
+    assert message.startswith("Serveur Sinergy")
+
+
+async def refresh(hass: HomeAssistant, entry: MockConfigEntry, portal: AsyncMock) -> None:
+    with patch(GET_QH, portal):
+        await entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+    await async_wait_recording_done(hass)
+
+
+async def test_echec_passager_puis_retour(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Coupure réseau : données gardées, nouvel essai rapproché, puis retour à la normale."""
+    await setup(hass, mock_entry, fake_portal())
+    coordinator = mock_entry.runtime_data
+    jour = "sensor.sinergy_consommation_derniere_journee"
+    portail = "binary_sensor.sinergy_portail_joignable"
+    valeur = hass.states.get(jour).state
+    assert hass.states.get(portail).state == "on"
+
+    panne = AsyncMock(side_effect=_erreur_dns())
+    caplog.clear()
+    await refresh(hass, mock_entry, panne)
+    assert hass.states.get(jour).state == valeur
+    etat = hass.states.get(portail)
+    assert etat.state == "off"
+    assert "introuvable (DNS)" in etat.attributes["erreur"]
+    assert etat.attributes["echecs_consecutifs"] == 1
+    assert coordinator.update_interval == timedelta(minutes=10)
+    assert "nouvel essai dans 10 min" in caplog.text
+    assert not [r for r in caplog.records if r.levelname == "ERROR"]
+    assert METERING_POINT not in caplog.text
+
+    await refresh(hass, mock_entry, panne)
+    assert hass.states.get(jour).state == valeur
+    assert coordinator.update_interval == timedelta(minutes=30)
+
+    # Troisième échec : l'erreur remonte, les capteurs de données deviennent indisponibles,
+    # le capteur de joignabilité reste lisible.
+    await refresh(hass, mock_entry, panne)
+    assert hass.states.get(jour).state == "unavailable"
+    assert hass.states.get(portail).state == "off"
+    assert coordinator.update_interval == timedelta(hours=1)
+
+    await refresh(hass, mock_entry, fake_portal())
+    assert hass.states.get(jour).state == valeur
+    etat = hass.states.get(portail)
+    assert etat.state == "on"
+    assert etat.attributes["erreur"] is None
+    assert etat.attributes["echecs_consecutifs"] == 0
+    assert etat.attributes["derniere_reussite"] is not None
+    assert coordinator.update_interval == timedelta(hours=6)
+
+
+async def test_intervalle_plafonne(hass: HomeAssistant, mock_entry: MockConfigEntry) -> None:
+    """Après de nombreux échecs, l'intervalle ne dépasse pas l'intervalle normal."""
+    await setup(hass, mock_entry, fake_portal())
+    panne = AsyncMock(side_effect=SinergyError("Erreur API HTTP 503 (x)"))
+    for _ in range(6):
+        await refresh(hass, mock_entry, panne)
+    coordinator = mock_entry.runtime_data
+    assert coordinator.update_interval == timedelta(hours=2)
+    assert (
+        "HTTP 503"
+        in hass.states.get("binary_sensor.sinergy_portail_joignable").attributes["erreur"]
+    )

@@ -14,6 +14,7 @@ import json
 import logging
 import re
 import secrets
+import socket
 import time
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -40,6 +41,22 @@ def require_https(url: str) -> str:
     if parsed.scheme != "https" or not parsed.hostname:
         raise SinergyError("Adresse non sécurisée (HTTPS obligatoire)")
     return url
+
+
+def message_injoignable(err: BaseException) -> str:
+    """Message lisible pour une erreur réseau, sans l'adresse appelée (point de mesure)."""
+    dns = getattr(aiohttp, "ClientConnectorDNSError", None)
+    if (dns is not None and isinstance(err, dns)) or isinstance(
+        getattr(err, "os_error", None), socket.gaierror
+    ):
+        return "Serveur Sinergy introuvable (DNS) : vérifier la connexion internet"
+    if isinstance(err, (TimeoutError, aiohttp.ServerTimeoutError)):
+        return "Serveur Sinergy injoignable : pas de réponse (délai dépassé)"
+    if isinstance(err, aiohttp.ClientConnectorError):
+        return "Serveur Sinergy injoignable : connexion impossible"
+    if isinstance(err, aiohttp.ServerDisconnectedError):
+        return "Serveur Sinergy injoignable : connexion coupée par le serveur"
+    return f"Serveur Sinergy injoignable ({type(err).__name__})"
 
 
 class SinergyAuthError(Exception):
