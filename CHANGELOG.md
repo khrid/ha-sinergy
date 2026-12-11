@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.1 — 2026-12-11
+### Correction / Fixed
+- **Horodatage des quarts d'heure** : le portail horodate le **début** de chaque quart d'heure (20:15 = 20:15–20:30), pas la fin. Lu comme une fin, toute la consommation était avancée de 15 min : une recharge démarrée à 20:16 apparaissait dès 20:00, et les totaux journaliers se décalaient de part et d'autre de minuit (−5 % / +12,6 % sur deux jours, total identique). Quarter-hour timestamps are interval **starts**; consumption was shifted 15 min early.
+- La requête commence la veille : le portail range le quart 00:00–00:15 d'un jour dans la réponse de la veille (horodaté « 24:00 »). Le service `simulation` suit la même règle. The request starts one day earlier so the 00:00–00:15 quarter is not lost.
+- Séries en kW : durée de chaque intervalle calculée vers le point suivant.
+- Les statistiques déjà importées restent décalées de 15 min, sauf les 3 derniers jours (fenêtre de reprise), réécrits à la mise à jour ; aucun effet sur les totaux. Already imported statistics keep the old offset except the last 3 days.
+
 ## 0.7.0 — 2026-12-10
 ### Fiabilité / Reliability
 - Après un échec de mise à jour, **nouvel essai dans 10 min**, puis 30 min, 1 h, 2 h, au lieu d'attendre 6 h (il fallait recharger l'intégration à la main). Retry after 10 min, 30 min, 1 h, 2 h instead of waiting 6 h.
