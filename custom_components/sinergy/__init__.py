@@ -324,8 +324,10 @@ class SinergyCoordinator(DataUpdateCoordinator[SinergyData]):
         while jour <= hier:
             fin = min(jour + timedelta(days=CHUNK_DAYS - 1), hier)
             try:
+                # Un jour de plus en amont : le portail range le quart d'heure
+                # 00:00-00:15 d'un jour dans la réponse de la veille (horodaté 24:00).
                 points = await self.client.async_get_quarter_hours(
-                    self.metering_point, self.subject_id, jour, fin, self.role
+                    self.metering_point, self.subject_id, jour - timedelta(days=1), fin, self.role
                 )
             except SinergyAuthError as err:
                 raise ConfigEntryAuthFailed(str(err)) from err
@@ -336,12 +338,14 @@ class SinergyCoordinator(DataUpdateCoordinator[SinergyData]):
                 # « from None » : la trace d'origine contiendrait aussi cette adresse.
                 raise UpdateFailed(message_injoignable(err)) from None
 
-            # Quart d'heure horodaté en fin d'intervalle : 00:15 = 00:00-00:15.
+            # Quart d'heure horodaté en DÉBUT d'intervalle : 20:15 = 20:15-20:30.
+            # (Vérifié le 11.12.2026 sur une recharge de 11 kW démarrée à 20:16 :
+            # lu comme une fin d'intervalle, tout était avancé de 15 min.)
             debut_tranche = dt_util.as_utc(dt_util.start_of_local_day(jour))
             fin_tranche = dt_util.as_utc(dt_util.start_of_local_day(fin + timedelta(days=1)))
             recues: dict[datetime, float] = defaultdict(float)
-            for fin_intervalle, kwh_q in points:
-                debut_intervalle = dt_util.as_utc(fin_intervalle - timedelta(minutes=15))
+            for debut_q, kwh_q in points:
+                debut_intervalle = dt_util.as_utc(debut_q)
                 if debut_intervalle < debut_tranche or debut_intervalle >= fin_tranche:
                     continue
                 heure = debut_intervalle.replace(minute=0, second=0, microsecond=0)
@@ -426,7 +430,11 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             raise ServiceValidationError("Période invalide (31 jours au maximum)")
         try:
             points = await coordinator.client.async_get_quarter_hours(
-                coordinator.metering_point, coordinator.subject_id, debut, fin, coordinator.role
+                coordinator.metering_point,
+                coordinator.subject_id,
+                debut - timedelta(days=1),
+                fin,
+                coordinator.role,
             )
         except (SinergyAuthError, SinergyError) as err:
             raise HomeAssistantError(f"Portail Sinergy : {err}") from err
@@ -436,8 +444,10 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             ) from None
         jours: dict[str, float] = defaultdict(float)
         heures: set[datetime] = set()
-        for fin_intervalle, kwh_q in points:
-            debut_intervalle = fin_intervalle - timedelta(minutes=15)
+        # Horodatage = début du quart d'heure ; on ne garde que la période demandée
+        # (la requête commence la veille, voir l'import).
+        points = [(t, k) for t, k in points if debut <= dt_util.as_local(t).date() <= fin]
+        for debut_intervalle, kwh_q in points:
             jours[dt_util.as_local(debut_intervalle).date().isoformat()] += kwh_q
             heures.add(dt_util.as_utc(debut_intervalle).replace(minute=0, second=0, microsecond=0))
         return {

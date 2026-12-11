@@ -315,7 +315,7 @@ class SinergyClient:
     async def async_get_quarter_hours(
         self, metering_point: str, subject_id: str, day_from: date, day_to: date, role: str = "1"
     ) -> list[tuple[datetime, float]]:
-        """Énergie (kWh) par quart d'heure, horodatée en fin d'intervalle."""
+        """Énergie (kWh) par quart d'heure, horodatée en début d'intervalle."""
         body: dict[str, Any] = (
             await self._get(
                 f"ebp/meterdatavalues/{metering_point}",
@@ -335,7 +335,7 @@ class SinergyClient:
 
 
 def parse_meterdata(body: dict[str, Any]) -> list[tuple[datetime, float]]:
-    """Réponse « meterdatavalues » -> [(fin d'intervalle, kWh)], triée.
+    """Réponse « meterdatavalues » -> [(début d'intervalle, kWh)], triée.
 
     Seules les séries de soutirage (direction « in ») de la période demandée sont
     gardées. Unités gérées : kW (puissance moyenne -> énergie selon la durée réelle
@@ -369,9 +369,12 @@ def parse_meterdata(body: dict[str, Any]) -> list[tuple[datetime, float]]:
         if not data:
             continue
         if unit == "kW":
-            # Puissance moyenne sur l'intervalle (horodaté en fin) -> énergie.
+            # Puissance moyenne sur l'intervalle (horodaté en début) -> énergie.
             for i, (x, y) in enumerate(data):
-                duree = (x - data[i - 1][0]) if i else (data[1][0] - x if len(data) > 1 else None)
+                if i + 1 < len(data):
+                    duree = data[i + 1][0] - x
+                else:
+                    duree = (x - data[i - 1][0]) if i else None
                 if duree is None or not 0 < duree.total_seconds() <= 3600:
                     duree_h = 0.25
                 else:

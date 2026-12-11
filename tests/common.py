@@ -54,7 +54,9 @@ def token_response(subject_id: str | None = SUBJECT_ID, expires_in: int = 300) -
 
 def quarter_hours(day: date, kwh: float = 0.1) -> list[dict]:
     """Quarts d'heure d'une journée locale (92 ou 100 lors des changements d'heure),
-    horodatés en fin d'intervalle, avec le décalage horaire local."""
+    comme les renvoie le portail : de 00:15 à 24:00, avec le décalage horaire local.
+    Chaque horodatage est le DÉBUT du quart d'heure ; « 24:00 » est donc le quart
+    00:00-00:15 du lendemain, et celui de 00:00 arrive avec la veille."""
     start = datetime(day.year, day.month, day.day, tzinfo=ZURICH).astimezone(UTC)
     nxt = day + timedelta(days=1)
     end = datetime(nxt.year, nxt.month, nxt.day, tzinfo=ZURICH).astimezone(UTC)

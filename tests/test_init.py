@@ -55,9 +55,12 @@ def fake_portal(kwh_per_quarter: float = 0.1, par_jour: dict[date, float | None]
         points = []
         day = day_from
         while day <= day_to:
-            kwh = par_jour.get(day, kwh_per_quarter)
-            if kwh is not None:
-                points += energy_points(day, kwh)
+            # Valeur selon le jour RÉEL du quart d'heure (horodaté en début) : le
+            # point « 24:00 » d'une réponse appartient au lendemain.
+            for t, _ in energy_points(day):
+                kwh = par_jour.get(dt_util.as_local(t).date(), kwh_per_quarter)
+                if kwh is not None:
+                    points.append((t, kwh))
             day += timedelta(days=1)
         return points
 
@@ -117,8 +120,9 @@ async def test_reprise_sans_doublon(
         await mock_entry.runtime_data.async_refresh()
     await async_wait_recording_done(hass)
 
-    # Fenêtre de reprise des corrections : les 3 derniers jours importés, puis le nouveau.
-    assert portal.await_args.args[2] == date(2026, 12, 6)
+    # Fenêtre de reprise des corrections : les 3 derniers jours importés, puis le nouveau
+    # (requête dès la veille : le quart 00:00-00:15 du 6 est dans la réponse du 5).
+    assert portal.await_args.args[2] == date(2026, 12, 5)
     days = await hass.async_add_executor_job(daily, hass, f"{DOMAIN}:{METERING_POINT.lower()}")
     assert [round(d["change"], 3) for d in days] == [9.6] * 4
     assert round(days[-1]["sum"], 3) == 38.4
@@ -241,8 +245,8 @@ async def test_corrections_du_portail_reprises(
     corrige = fake_portal(0.1, {date(2026, 12, 8): 0.2})
     await refresh_next_day(hass, mock_entry, freezer, corrige)
 
-    # Fenêtre de reprise : du 6 au 9 décembre ; seul le 8 change.
-    assert corrige.await_args.args[2] == date(2026, 12, 6)
+    # Fenêtre de reprise : du 6 au 9 décembre (requête dès le 5) ; seul le 8 change.
+    assert corrige.await_args.args[2] == date(2026, 12, 5)
     stat_id = f"{DOMAIN}:{METERING_POINT.lower()}"
     days = await hass.async_add_executor_job(daily, hass, stat_id)
     assert [round(d["change"], 3) for d in days] == [9.6, 9.6, 19.2, 9.6]
@@ -504,3 +508,42 @@ async def test_intervalle_plafonne(hass: HomeAssistant, mock_entry: MockConfigEn
         "HTTP 503"
         in hass.states.get("binary_sensor.sinergy_portail_joignable").attributes["erreur"]
     )
+
+
+async def test_horodatage_en_debut_de_quart_d_heure(
+    hass: HomeAssistant, mock_entry: MockConfigEntry
+) -> None:
+    """Le portail horodate le DÉBUT du quart d'heure (vu le 11.12.2026 : une recharge
+    de 11 kW démarrée à 20:16 était rangée dès 20:00 quand on lisait une fin)."""
+    zurich = NOW.tzinfo
+    debut_charge = datetime(2026, 12, 7, 20, 15, tzinfo=zurich)
+    fin_charge = datetime(2026, 12, 8, 0, 15, tzinfo=zurich)
+
+    async def _get(metering_point, subject_id, day_from: date, day_to: date, role="1"):
+        points = []
+        day = day_from
+        while day <= day_to:
+            for t, _ in energy_points(day):
+                points.append((t, 2.75 if debut_charge <= t < fin_charge else 0.0))
+            day += timedelta(days=1)
+        return points
+
+    await setup(hass, mock_entry, AsyncMock(side_effect=_get))
+    stat_id = f"{DOMAIN}:{METERING_POINT.lower()}"
+    heures = await hass.async_add_executor_job(
+        lambda: statistics_during_period(
+            hass,
+            dt_util.as_utc(datetime(2026, 12, 7, 19, tzinfo=zurich)),
+            dt_util.as_utc(datetime(2026, 12, 8, 2, tzinfo=zurich)),
+            {stat_id},
+            "hour",
+            None,
+            {"change"},
+        )[stat_id]
+    )
+    par_heure = {
+        dt_util.as_local(dt_util.utc_from_timestamp(h["start"])).hour: round(h["change"], 2)
+        for h in heures
+    }
+    # 20:15-21:00 = 3 quarts ; 00:00-00:15 du 8 = 1 quart, venu de la réponse du 7 (« 24:00 »).
+    assert par_heure == {19: 0.0, 20: 8.25, 21: 11.0, 22: 11.0, 23: 11.0, 0: 2.75, 1: 0.0}
