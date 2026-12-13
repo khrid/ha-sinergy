@@ -52,3 +52,9 @@ OPT_ABONNEMENTS = "abonnements"
 DEFAULT_CATEGORIE = "H2"
 # Tarifs ElCom relus au plus une fois par jour
 TARIFS_MAX_AGE_HOURS = 24
+
+# Avertissement : suite de quarts d'heure à 0 kWh à la fin des données. Le portail
+# bouche avec des zéros les mesures qu'il n'a pas reçues du compteur (vu le 11.12.2026 :
+# 0 partout dès 05:45 alors que le compteur mesurait). Une maison ne consomme jamais
+# 0 pendant des heures : au-delà de ce seuil, réparation + capteur de problème.
+ZEROS_ALERTE_HEURES = 6

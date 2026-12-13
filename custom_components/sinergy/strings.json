@@ -93,5 +93,11 @@
       "elcom_unavailable": "ElCom data is unavailable right now, try again later.",
       "no_tariff": "ElCom publishes no tariff for this operator, municipality and profile."
     }
+  },
+  "issues": {
+    "donnees_a_zero": {
+      "title": "Sinergy: consumption at 0 since {depuis}",
+      "description": "The Sinergy portal reports 0 kWh for every quarter hour since {depuis} ({heures} h) for “{titre}”. The portal fills readings it has not received from the meter with 0: transmission between the meter and the grid operator is probably interrupted. If it persists, contact your grid operator. This warning disappears as soon as real values come back."
+    }
   }
 }

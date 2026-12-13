@@ -547,3 +547,60 @@ async def test_horodatage_en_debut_de_quart_d_heure(
     }
     # 20:15-21:00 = 3 quarts ; 00:00-00:15 du 8 = 1 quart, venu de la réponse du 7 (« 24:00 »).
     assert par_heure == {19: 0.0, 20: 8.25, 21: 11.0, 22: 11.0, 23: 11.0, 0: 2.75, 1: 0.0}
+
+
+async def test_avertissement_consommation_a_zero(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Le portail remplace les mesures non reçues par 0 (vu le 11.12.2026) : au-delà de
+    6 h de zéros en fin de données, réparation et capteur de problème ; levés au retour."""
+    from homeassistant.helpers import issue_registry as ir
+
+    zurich = NOW.tzinfo
+    coupure = datetime(2026, 12, 8, 5, 45, tzinfo=zurich)
+
+    async def _get(metering_point, subject_id, day_from: date, day_to: date, role="1"):
+        points = []
+        day = day_from
+        while day <= day_to:
+            points += [(t, 0.0 if t >= coupure else 0.1) for t, _ in energy_points(day)]
+            day += timedelta(days=1)
+        return points
+
+    await setup(hass, mock_entry, AsyncMock(side_effect=_get))
+    issue_id = f"donnees_a_zero_{mock_entry.entry_id}"
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+    assert issue is not None
+    assert issue.translation_placeholders["depuis"] == "08.12.2026 05:45"
+    assert issue.translation_placeholders["heures"] == "18"
+    state = hass.states.get("binary_sensor.sinergy_donnees_manquantes")
+    assert state.state == "on"
+    assert state.attributes["heures"] == 18.25
+
+    # Le lendemain, les vraies valeurs reviennent : tout est levé.
+    await refresh_next_day(hass, mock_entry, freezer, fake_portal(0.1))
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+    assert hass.states.get("binary_sensor.sinergy_donnees_manquantes").state == "off"
+
+
+async def test_pas_d_avertissement_pour_quelques_heures_a_zero(
+    hass: HomeAssistant, mock_entry: MockConfigEntry
+) -> None:
+    """Moins de 6 h à 0 kWh en fin de données : pas d'avertissement."""
+    from homeassistant.helpers import issue_registry as ir
+
+    zurich = NOW.tzinfo
+    coupure = datetime(2026, 12, 8, 20, 0, tzinfo=zurich)
+
+    async def _get(metering_point, subject_id, day_from: date, day_to: date, role="1"):
+        points = []
+        day = day_from
+        while day <= day_to:
+            points += [(t, 0.0 if t >= coupure else 0.1) for t, _ in energy_points(day)]
+            day += timedelta(days=1)
+        return points
+
+    await setup(hass, mock_entry, AsyncMock(side_effect=_get))
+    issue_id = f"donnees_a_zero_{mock_entry.entry_id}"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+    assert hass.states.get("binary_sensor.sinergy_donnees_manquantes").state == "off"

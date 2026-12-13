@@ -93,5 +93,11 @@
       "elcom_unavailable": "Données de l'ElCom inaccessibles pour le moment, réessaie plus tard.",
       "no_tariff": "L'ElCom ne publie pas de tarif pour ce gestionnaire, cette commune et ce profil."
     }
+  },
+  "issues": {
+    "donnees_a_zero": {
+      "title": "Sinergy : consommation à 0 depuis le {depuis}",
+      "description": "Le portail Sinergy indique 0 kWh pour chaque quart d'heure depuis le {depuis} ({heures} h) pour « {titre} ». Le portail remplace par 0 les mesures qu'il n'a pas reçues du compteur : la transmission entre le compteur et le gestionnaire de réseau est probablement interrompue. Si cela dure, contactez votre gestionnaire de réseau. Cet avertissement disparaît dès que de vraies valeurs reviennent."
+    }
   }
 }
