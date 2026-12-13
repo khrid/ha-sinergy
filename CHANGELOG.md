@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.2 — 2026-12-13
+### Ajouts / Added
+- **Avertissement « consommation à 0 »** : le portail ne signale pas les mesures manquantes, il les remplace par 0 (vu le 11.12.2026 : 0 kWh partout dès 05:45 alors que le compteur mesurait). Si les données se terminent par **6 h ou plus à 0 kWh**, une réparation apparaît (Paramètres → Réparations), un avertissement est écrit dans le journal et le nouveau capteur de diagnostic **Données manquantes** passe à « Problème » (attributs `zeros_depuis`, `heures`). Tout disparaît dès que de vraies valeurs reviennent. Warning when the data ends with 6 h or more at 0 kWh (the portal fills missing readings with 0).
+
 ## 0.7.1 — 2026-12-11
 ### Correction / Fixed
 - **Horodatage des quarts d'heure** : le portail horodate le **début** de chaque quart d'heure (20:15 = 20:15–20:30), pas la fin. Lu comme une fin, toute la consommation était avancée de 15 min : une recharge démarrée à 20:16 apparaissait dès 20:00, et les totaux journaliers se décalaient de part et d'autre de minuit (−5 % / +12,6 % sur deux jours, total identique). Quarter-hour timestamps are interval **starts**; consumption was shifted 15 min early.

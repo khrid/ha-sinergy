@@ -27,7 +27,7 @@ from homeassistant.exceptions import (
     ServiceValidationError,
     Unauthorized,
 )
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -35,6 +35,7 @@ import voluptuous as vol
 
 from .api import SinergyAuthError, SinergyClient, SinergyError, message_injoignable
 from .const import (
+    ZEROS_ALERTE_HEURES,
     CHUNK_DAYS,
     CONF_HISTORY_DAYS,
     CONF_METERING_POINT,
@@ -78,6 +79,9 @@ class SinergyData:
     heures_corrigees: int = 0
     jours: dict[date, float] = field(default_factory=dict)
     derniere_journee_chf: float | None = None
+    # Début de la suite de quarts d'heure à 0 kWh en fin de données (None = pas d'anomalie).
+    zeros_depuis: datetime | None = None
+    zeros_heures: float = 0.0
 
 
 def statistic_id_for(entry: ConfigEntry) -> str:
@@ -320,6 +324,11 @@ class SinergyCoordinator(DataUpdateCoordinator[SinergyData]):
             data.derniere_journee = self.data.derniere_journee
             data.derniere_journee_kwh = self.data.derniere_journee_kwh
 
+        # Premier, dernier et dernier quart d'heure non nul reçus (UTC).
+        premier_point: datetime | None = None
+        dernier_point: datetime | None = None
+        dernier_non_nul: datetime | None = None
+
         jour = debut
         while jour <= hier:
             fin = min(jour + timedelta(days=CHUNK_DAYS - 1), hier)
@@ -350,6 +359,12 @@ class SinergyCoordinator(DataUpdateCoordinator[SinergyData]):
                     continue
                 heure = debut_intervalle.replace(minute=0, second=0, microsecond=0)
                 recues[heure] += kwh_q
+                if premier_point is None or debut_intervalle < premier_point:
+                    premier_point = debut_intervalle
+                if dernier_point is None or debut_intervalle > dernier_point:
+                    dernier_point = debut_intervalle
+                if kwh_q > 0 and (dernier_non_nul is None or debut_intervalle > dernier_non_nul):
+                    dernier_non_nul = debut_intervalle
 
             # Heures absentes de la réponse mais déjà importées : valeur conservée.
             heures = set(recues) | {h for h in existantes if debut_tranche <= h < fin_tranche}
@@ -375,6 +390,7 @@ class SinergyCoordinator(DataUpdateCoordinator[SinergyData]):
             if jour <= hier:
                 await asyncio.sleep(PAUSE_SECONDS)
 
+        self._verifier_zeros(data, premier_point, dernier_point, dernier_non_nul)
         if data.jours:
             derniere = max(data.jours)
             data.derniere_journee = derniere
@@ -393,6 +409,51 @@ class SinergyCoordinator(DataUpdateCoordinator[SinergyData]):
                 data.heures_corrigees,
             )
         return data
+
+
+    def _verifier_zeros(
+        self,
+        data: SinergyData,
+        premier: datetime | None,
+        dernier: datetime | None,
+        dernier_non_nul: datetime | None,
+    ) -> None:
+        """Avertit si les données se terminent par une longue suite de zéros.
+
+        Le portail ne marque pas les mesures manquantes : il les remplace par 0.
+        """
+        issue_id = f"donnees_a_zero_{self.config_entry.entry_id}"
+        if dernier is None:
+            return  # Rien reçu : on ne conclut rien.
+        quart = timedelta(minutes=15)
+        depuis = dernier_non_nul + quart if dernier_non_nul is not None else premier
+        duree_h = (dernier + quart - depuis).total_seconds() / 3600 if depuis else 0.0
+        if depuis is None or duree_h < ZEROS_ALERTE_HEURES:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
+        data.zeros_depuis = depuis
+        data.zeros_heures = round(duree_h, 2)
+        local = dt_util.as_local(depuis)
+        _LOGGER.warning(
+            "Sinergy : consommation à 0 kWh depuis le %s (%.0f h) : mesures probablement "
+            "manquantes chez le gestionnaire de réseau",
+            local.strftime("%d.%m.%Y %H:%M"),
+            duree_h,
+        )
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="donnees_a_zero",
+            translation_placeholders={
+                "depuis": local.strftime("%d.%m.%Y %H:%M"),
+                "heures": f"{duree_h:.0f}",
+                "titre": self.config_entry.title,
+            },
+        )
 
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
