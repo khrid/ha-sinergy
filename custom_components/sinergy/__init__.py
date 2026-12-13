@@ -35,7 +35,6 @@ import voluptuous as vol
 
 from .api import SinergyAuthError, SinergyClient, SinergyError, message_injoignable
 from .const import (
-    ZEROS_ALERTE_HEURES,
     CHUNK_DAYS,
     CONF_HISTORY_DAYS,
     CONF_METERING_POINT,
@@ -60,6 +59,7 @@ from .const import (
     RETRY_MINUTES,
     TARIFS_MAX_AGE_HOURS,
     UPDATE_INTERVAL_HOURS,
+    ZEROS_ALERTE_HEURES,
 )
 from .elcom import ElcomError, TarifAnnuel, async_get_tarifs
 
@@ -409,7 +409,6 @@ class SinergyCoordinator(DataUpdateCoordinator[SinergyData]):
                 data.heures_corrigees,
             )
         return data
-
 
     def _verifier_zeros(
         self,

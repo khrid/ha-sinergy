@@ -601,5 +601,6 @@ async def test_pas_d_avertissement_pour_quelques_heures_a_zero(
         return points
 
     await setup(hass, mock_entry, AsyncMock(side_effect=_get))
-    assert ir.async_get(hass).async_get_issue(DOMAIN, f"donnees_a_zero_{mock_entry.entry_id}") is None
+    issue_id = f"donnees_a_zero_{mock_entry.entry_id}"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
     assert hass.states.get("binary_sensor.sinergy_donnees_manquantes").state == "off"
