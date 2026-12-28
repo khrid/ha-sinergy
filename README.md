@@ -28,6 +28,8 @@
 
 Importe dans Home Assistant la consommation électrique **au quart d'heure** publiée sur le portail client Sinergy (Martigny), ou sur tout autre portail client « EBP » (`…/ebpapi/…`).
 
+> **État du portail Sinergy (28.12.2026).** Le nouveau portail client est encore en construction ; Sinergy annonce son lancement officiel courant janvier 2027. D'ici là, des données peuvent manquer, être à 0 kWh ou disparaître temporairement (vu fin décembre 2026 : réponses vides pour toutes les périodes testées). Ce n'est pas une panne de l'intégration, et l'historique déjà importé dans Home Assistant est conservé. **Ne supprime pas la statistique pour la réimporter tant que le portail est vide :** tu perdrais l'historique.
+
 ### Ce que ça fait
 - **Connexion** avec ton e-mail et ton mot de passe du portail (pas de double authentification).
 - **Détection automatique** du numéro client et des points de mesure. S'il y en a plusieurs, tu choisis dans une liste.
@@ -75,6 +77,8 @@ Lance ensuite `sinergy.simulation` sur un jour et joins à ton ticket son résul
 ## English
 
 Imports **15-minute** electricity consumption from the Sinergy (Martigny, Switzerland) customer portal, or any other “EBP” customer portal (`…/ebpapi/…`), into Home Assistant.
+
+> **Sinergy portal status (28 Dec 2026).** The new customer portal is still under construction; Sinergy expects to launch it officially during January 2027. Until then, data may be missing, read 0 kWh or disappear temporarily (seen in late December 2026: empty responses for every period tested). This is not a fault in the integration, and history already imported into Home Assistant is kept. **Don't delete the statistic to re-import it while the portal is empty:** you would lose that history.
 
 ### Features
 - **Sign-in** with your portal e-mail and password (no two-factor authentication).
