@@ -1,1 +1,4 @@
 pytest-homeassistant-custom-component
+# habluetooth 10 retire « recover_adapter », que l'outil de test ci-dessus remplace encore : tous les tests échouent.
+# À retirer quand pytest-homeassistant-custom-component suivra. Sans effet sur l'intégration.
+habluetooth==8.0.0
